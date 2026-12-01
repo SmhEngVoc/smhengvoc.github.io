@@ -18,7 +18,12 @@ export const GAMES = [
 
 // ---------------------------------------------------------------- yönlendirme
 const PUBLIC = { giris: loginScreen, kayit: signupScreen, dogrula: verifyScreen, 'sifremi-unuttum': forgotScreen };
-const PRIVATE = { menu: menuScreen, 'yeni-sifre': newPasswordScreen };
+const PRIVATE = {
+  menu: menuScreen,
+  'yeni-sifre': newPasswordScreen,
+  // Admin paneli sadece açılınca yüklenir; oyuncular bu kodu hiç indirmez
+  admin: async (p) => (await import('./admin.js')).adminScreen(p),
+};
 let params = {};
 
 export function go(name, p = {}) {
@@ -81,7 +86,7 @@ async function menuScreen() {
     h('div', { class: 'games' }, games),
     h('div', { class: 'menu-actions' },
       !me.isGuest && h('button', { class: 'btn secondary', type: 'button', onclick: () => toast('İlerleme ekranı yakında geliyor.') }, '📈 İlerlemem'),
-      me.isAdmin && h('button', { class: 'btn', type: 'button', onclick: () => toast('Admin paneli bir sonraki adımda geliyor.') }, '🛠️ Admin paneli')),
+      me.isAdmin && h('button', { class: 'btn', type: 'button', onclick: () => go('admin') }, '🛠️ Admin paneli')),
   );
 }
 
