@@ -1,0 +1,394 @@
+// Oyunların ortak altyapısı: kelime havuzu, soru/şık üretimi, ayar ekranı, soru ekranı, sonuç ekranı
+import { sb, trError } from './sb.js';
+import { h, mount, toast, busy, message } from './ui.js';
+import { go } from './app.js';
+import { speak, speakBtn, stopSpeaking, speechSettings, saveSpeech } from './speech.js';
+
+export const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+
+// Test türleri: soruda ne görünür, cevap ne olur, hangi kelimeler uygundur
+export const TYPES = {
+  en_tr:   { label: 'İngilizce → Türkçe', ok: (w) => w.tr.length > 0 },
+  tr_en:   { label: 'Türkçe → İngilizce', ok: (w) => w.tr.length > 0 },
+  en_desc: { label: 'Kelime → Açıklama',  ok: (w) => !!w.description },
+  desc_en: { label: 'Açıklama → Kelime',  ok: (w) => !!w.description },
+  syn:     { label: 'Eş anlamlı',          ok: (w) => w.synonyms.length > 0 },
+};
+
+// ---------------------------------------------------------------- yardımcılar
+export const shuffle = (a) => {
+  const r = [...a];
+  for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; }
+  return r;
+};
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+export const key = (s) => String(s ?? '').trim().toLocaleLowerCase('tr');
+const keySet = (arr) => new Set((arr || []).map(key));
+
+export function fmtTime(ms) {
+  const s = Math.round(ms / 1000);
+  const m = Math.floor(s / 60);
+  return m ? `${m} dk ${s % 60} sn` : `${s} sn`;
+}
+
+// İki kelime birbirinin cevabı sayılabilir mi? (ortak anlam ya da eş anlamlılık)
+export function conflicts(a, b) {
+  if (a.id === b.id || key(a.en) === key(b.en)) return true;
+  const at = keySet(a.tr);
+  if (b.tr.some((t) => at.has(key(t)))) return true;
+  if (keySet(a.synonyms).has(key(b.en)) || keySet(b.synonyms).has(key(a.en))) return true;
+  return false;
+}
+
+// ---------------------------------------------------------------- veri
+async function fetchAll(build) {
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await build().range(from, from + 999);
+    if (error) throw error;
+    out.push(...data);
+    if (data.length < 1000) break;
+  }
+  return out;
+}
+
+// Tüm kelimeler + kullanıcının daha önce sorulan kelimeleri (eski/yeni ayrımı için)
+export async function loadGameData(me) {
+  const [words, cats, stats] = await Promise.all([
+    fetchAll(() => sb.from('words').select('id, en, tr, description, synonyms, types, examples, level, category_id').order('id')),
+    (async () => (await sb.from('categories').select('id, name').order('name')).data || [])(),
+    me.isGuest ? [] : fetchAll(() => sb.from('user_word_stats').select('word_id, asked, correct, wrong, last_asked_at').order('word_id')),
+  ]);
+  return { words, cats, stats: new Map(stats.map((s) => [s.word_id, s])) };
+}
+
+export function eligibleWords(data, cfg, extra = () => true) {
+  return data.words.filter((w) =>
+    (!cfg.levels?.length || cfg.levels.includes(w.level)) &&
+    (!cfg.cats?.length || cfg.cats.includes(w.category_id)) &&
+    (cfg.age === 'eski' ? data.stats.has(w.id) : cfg.age === 'yeni' ? !data.stats.has(w.id) : true) &&
+    (!cfg.type || TYPES[cfg.type].ok(w)) &&
+    extra(w));
+}
+
+// ---------------------------------------------------------------- soru üretimi
+// Bir kelime ve test türü için soru + şıklar üretir.
+// Yanlış şıklar: önce aynı testteki kelimeler, sonra aynı tür ve seviye, sonra aynı seviye, en son herhangi bir kelime.
+export function buildQuestion(w, type, nOptions, testWords, allWords) {
+  let prompt, promptLang, correct, optLang, valueOf, extraBad = () => false;
+  switch (type) {
+    case 'en_tr':
+      prompt = w.en; promptLang = 'en'; correct = pick(w.tr); optLang = 'tr';
+      valueOf = (o) => (o.tr.length ? pick(o.tr) : null);
+      break;
+    case 'tr_en': {
+      const m = pick(w.tr);
+      prompt = m; promptLang = 'tr'; correct = w.en; optLang = 'en';
+      valueOf = (o) => o.en;
+      extraBad = (o) => keySet(o.tr).has(key(m));
+      break;
+    }
+    case 'en_desc':
+      prompt = w.en; promptLang = 'en'; correct = w.description; optLang = 'en';
+      valueOf = (o) => o.description;
+      break;
+    case 'desc_en':
+      prompt = w.description; promptLang = 'en'; correct = w.en; optLang = 'en';
+      valueOf = (o) => o.en;
+      break;
+    case 'syn':
+      prompt = w.en; promptLang = 'en'; correct = pick(w.synonyms); optLang = 'en';
+      valueOf = (o) => o.en;
+      extraBad = (o) => keySet(w.synonyms).has(key(o.en)) || keySet(o.synonyms).has(key(correct));
+      break;
+    default: throw new Error('Bilinmeyen tür: ' + type);
+  }
+
+  const used = new Set([key(correct)]);
+  const wrong = [];
+  const need = Math.max(1, nOptions - 1);
+  const sharesType = (o) => o.types.some((t) => w.types.includes(t));
+  const usable = (o) => !conflicts(w, o) && !extraBad(o);
+
+  const take = (cands, limit) => {
+    for (const o of shuffle(cands)) {
+      if (wrong.length >= limit) break;
+      if (!usable(o)) continue;
+      const v = valueOf(o);
+      if (!v || used.has(key(v))) continue;
+      used.add(key(v));
+      wrong.push(v);
+    }
+  };
+  // Yanlış şıkların bir kısmı aynı testteki kelimelerden
+  take(testWords.filter((o) => sharesType(o)), Math.ceil(need / 2));
+  take(allWords.filter((o) => o.level === w.level && sharesType(o)), need);
+  take(allWords.filter((o) => o.level === w.level), need);
+  take(allWords, need);
+
+  const options = shuffle([{ text: correct, correct: true }, ...wrong.map((t) => ({ text: t, correct: false }))]);
+  return { word: w, type, prompt, promptLang, correct, optLang, options };
+}
+
+// ---------------------------------------------------------------- kayıt
+export async function recordAnswer(me, wordId, game, ok) {
+  if (me.isGuest) return;
+  const { error } = await sb.rpc('record_answer', { p_word_id: wordId, p_game: game, p_correct: ok });
+  if (error) console.warn('Cevap kaydedilemedi:', error.message);
+}
+
+export async function startSession(me, game) {
+  if (me.isGuest) return null;
+  const { data } = await sb.from('game_sessions').insert({ game }).select('id').single();
+  return data?.id ?? null;
+}
+export async function endSession(id) {
+  if (id) await sb.from('game_sessions').update({ ended_at: new Date().toISOString() }).eq('id', id);
+}
+
+// Misafir hakkı: oyun başlarken düşer. false dönerse oyun başlamaz.
+export async function useGuestPlay(me, game) {
+  if (!me.isGuest) return true;
+  const { error } = await sb.rpc('start_guest_game', { p_game: game });
+  if (!error) return true;
+  if (/GUEST_LIMIT/.test(error.message)) toast('Bu oyun için bugünkü 3 hakkın doldu. Üye olursan sınırsız oynayabilirsin.', 5000);
+  else toast(trError(error));
+  return false;
+}
+async function guestRemaining(game) {
+  const { data } = await sb.rpc('guest_status');
+  const row = (data || []).find((r) => r.game === game);
+  return { left: 3 - (row?.used || 0), resetsAt: row?.resets_at };
+}
+
+// ---------------------------------------------------------------- ayar ekranı parçaları
+function chips(options, value, { multi = false, onChange } = {}) {
+  let val = multi ? new Set(value || []) : value;
+  const wrap = h('div', { class: 'chips' });
+  const draw = () => {
+    wrap.replaceChildren(...options.map(([v, label]) => {
+      const active = multi ? val.has(v) : val === v;
+      return h('button', {
+        type: 'button', class: 'chip-btn' + (active ? ' on' : ''), 'aria-pressed': String(active),
+        onclick: () => {
+          if (multi) { val.has(v) ? val.delete(v) : val.add(v); }
+          else val = v;
+          draw(); onChange?.(get());
+        },
+      }, label);
+    }));
+  };
+  const get = () => (multi ? [...val] : val);
+  wrap.get = get;
+  wrap.set = (v) => { val = multi ? new Set(v) : v; draw(); };
+  draw();
+  return wrap;
+}
+
+const section = (label, control, hint) =>
+  h('div', { class: 'setup-row' }, h('div', { class: 'setup-label' }, label), control, hint && h('div', { class: 'hint' }, hint));
+
+function speechPanel() {
+  const auto = h('input', { type: 'checkbox', checked: speechSettings.auto });
+  auto.addEventListener('change', () => { speechSettings.auto = auto.checked; saveSpeech(); });
+  const rate = chips([['normal', 'Normal'], ['slow', 'Yavaş']], speechSettings.rate,
+    { onChange: (v) => { speechSettings.rate = v; saveSpeech(); speak('Hello', 'en'); } });
+  const accent = chips([['us', 'Amerikan'], ['gb', 'İngiliz']], speechSettings.accent,
+    { onChange: (v) => { speechSettings.accent = v; saveSpeech(); speak('Hello', 'en'); } });
+  return h('details', { class: 'speech-panel' },
+    h('summary', {}, '🔊 Sesli okuma ayarları'),
+    h('label', { class: 'check-line' }, auto, ' Her yeni soruyu otomatik oku'),
+    section('Okuma hızı', rate),
+    section('Aksan', accent));
+}
+
+const SETUP_KEY = (id) => 'mme.setup.' + id;
+
+/**
+ * Ortak ayar ekranı.
+ * game: { id, title, icon, desc, fields: ['levels','cats','age','count','choices','type','threshold','cards'],
+ *         countLabel, counts, types, defaults, onStart(cfg, words, data, me) }
+ */
+export async function setupScreen(game, me) {
+  mount(h('div', { class: 'splash' }, h('div', { class: 'logo-mark' }, 'M')));
+  let data;
+  try { data = await loadGameData(me); }
+  catch (e) { return mount(gameTop(game.title), message('error', trError(e))); }
+
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(SETUP_KEY(game.id)) || '{}'); } catch {}
+  const cfg = { levels: [], cats: [], age: me.isGuest ? 'hepsi' : 'yeni', count: 10, choices: 4,
+    type: (game.types || Object.keys(TYPES))[0], threshold: 0, cards: true, ...game.defaults, ...saved };
+  if (me.isGuest) cfg.age = 'hepsi';
+  cfg.cats = cfg.cats.filter((id) => data.cats.some((c) => c.id === id));
+
+  const info = h('div', { class: 'pool-info' });
+  const refresh = () => {
+    const n = eligibleWords(data, cfg).length;
+    info.className = 'pool-info' + (n ? '' : ' empty');
+    info.textContent = n
+      ? `Bu seçimlerle ${n} kelime var.` + (n < cfg.count && game.fields.includes('count') ? ` Oyun ${n} kelimeyle oynanacak.` : '')
+      : 'Bu seçimlerle uygun kelime yok. Filtreleri değiştir.';
+    startBtn.disabled = !n;
+  };
+  const bind = (k) => (v) => { cfg[k] = v; refresh(); };
+
+  const rows = [];
+  const f = game.fields;
+  if (f.includes('type')) {
+    const types = game.types || Object.keys(TYPES);
+    if (!types.includes(cfg.type)) cfg.type = types[0];
+    rows.push(section('Tür', chips(types.map((t) => [t, TYPES[t].label]), cfg.type, { onChange: bind('type') })));
+  }
+  if (f.includes('levels'))
+    rows.push(section('Seviye', chips(LEVELS.map((l) => [l, l]), cfg.levels, { multi: true, onChange: bind('levels') }), 'Hiçbiri seçili değilse hepsi'));
+  if (f.includes('cats') && data.cats.length)
+    rows.push(section('Kategori', chips(data.cats.map((c) => [c.id, c.name]), cfg.cats, { multi: true, onChange: bind('cats') }), 'Hiçbiri seçili değilse hepsi'));
+  let cardsChips;
+  if (f.includes('age') && !me.isGuest)
+    rows.push(section('Kelimeler', chips([['yeni', 'Yeni kelimeler'], ['eski', 'Eski kelimeler']], cfg.age, {
+      onChange: (v) => { cfg.age = v; if (cardsChips) { cfg.cards = v === 'yeni'; cardsChips.set(cfg.cards); } refresh(); },
+    }), 'Yeni: sana hiç sorulmamış · Eski: daha önce sorulmuş'));
+  if (f.includes('count'))
+    rows.push(section(game.countLabel || 'Soru sayısı', chips((game.counts || [5, 10, 15, 20, 30]).map((n) => [n, String(n)]), cfg.count, { onChange: bind('count') })));
+  if (f.includes('choices'))
+    rows.push(section('Şık sayısı', chips([3, 4, 5, 6].map((n) => [n, String(n)]), cfg.choices, { onChange: bind('choices') })));
+  if (f.includes('threshold'))
+    rows.push(section('Eşik', chips([[0, 'Eşiksiz'], ...[30, 40, 50, 60, 70, 80, 90].map((p) => [p, '%' + p])], cfg.threshold, { onChange: bind('threshold') }),
+      'Her kelime en az 3, en fazla 10 kez sorulur. Eşik seçersen kelime bu orana ulaşana kadar sorulmaya devam eder.'));
+  if (f.includes('cards')) {
+    cardsChips = chips([[true, 'Göster'], [false, 'Atla']], cfg.cards, { onChange: bind('cards') });
+    rows.push(section('Kart aşaması', cardsChips, 'Testten önce kelimeleri kartlarla çalış'));
+  }
+
+  const guestNote = h('div');
+  if (me.isGuest) guestRemaining(game.id).then(({ left }) => {
+    guestNote.replaceChildren(h('div', { class: 'guest-banner' },
+      h('span', {}, left > 0 ? `Misafir olarak bu oyun için bugün ${left} hakkın kaldı.` : 'Bu oyun için bugünkü hakların doldu.'),
+      h('button', { class: 'btn small', type: 'button', onclick: () => go('kayit') }, 'Üye ol')));
+  });
+
+  const startBtn = h('button', { class: 'btn', type: 'button' }, 'Başla');
+  startBtn.addEventListener('click', () => busy(startBtn, async () => {
+    try { localStorage.setItem(SETUP_KEY(game.id), JSON.stringify(cfg)); } catch {}
+    const pool = eligibleWords(data, cfg);
+    if (!pool.length) return;
+    const n = f.includes('count') ? Math.min(cfg.count, pool.length) : pool.length;
+    if (!(await useGuestPlay(me, game.id))) return;
+    if (f.includes('count') && pool.length < cfg.count) toast(`Seçtiğin filtrelerde ${pool.length} kelime var, oyun ${n} kelimeyle başlıyor.`, 4000);
+    game.onStart({ ...cfg }, shuffle(pool).slice(0, n), data, me);
+  }));
+
+  mount(
+    gameTop(game.title),
+    h('div', { class: 'setup-head' },
+      h('div', { class: 'ico big', 'aria-hidden': 'true' }, game.icon),
+      h('p', { class: 'muted' }, game.desc)),
+    guestNote,
+    h('div', { class: 'card setup' }, ...rows, speechPanel()),
+    info,
+    startBtn,
+  );
+  refresh();
+}
+
+export function gameTop(title, right) {
+  return h('div', { class: 'game-top' },
+    h('button', { class: 'btn ghost small', type: 'button', onclick: () => { stopSpeaking(); go('menu'); } }, '← Menü'),
+    h('div', { class: 'game-title' }, title),
+    right || h('span'));
+}
+
+// ---------------------------------------------------------------- soru ekranı
+/**
+ * q: buildQuestion sonucu. onAnswer(ok, chosenText) cevapta, onNext() sonraki soruya geçerken çağrılır.
+ */
+export function questionView({ title, progress, q, onAnswer, onNext, onQuit, timerStart }) {
+  let answered = false;
+  const timer = h('span', { class: 'timer' });
+  let tick;
+  if (timerStart) {
+    const upd = () => (timer.textContent = '⏱ ' + fmtTime(Date.now() - timerStart));
+    upd(); tick = setInterval(upd, 1000);
+  }
+  const promptLabel = {
+    en_tr: 'Türkçe karşılığı hangisi?', tr_en: 'İngilizcesi hangisi?', en_desc: 'Bu kelimenin açıklaması hangisi?',
+    desc_en: 'Bu açıklama hangi kelimenin?', syn: 'Eş anlamlısı hangisi?',
+  }[q.type];
+
+  const optButtons = q.options.map((o) => h('button', {
+    type: 'button', class: 'option' + (q.type === 'en_desc' ? ' long' : ''),
+  }, h('span', { class: 'opt-text' }, o.text)));
+  optButtons.forEach((b, idx) => b.addEventListener('click', () => {
+    if (answered) return;
+    answered = true;
+    const o = q.options[idx];
+    b.classList.add(o.correct ? 'right' : 'wrong');
+    if (!o.correct) optButtons.forEach((x, i) => q.options[i].correct && x.classList.add('right'));
+    optButtons.forEach((x) => (x.disabled = true));
+    onAnswer?.(o.correct, o.text);
+    setTimeout(() => { clearInterval(tick); onNext?.(); }, o.correct ? 700 : 1600);
+  }));
+  const buttons = optButtons.map((b, idx) => h('div', { class: 'option-row' }, b, speakBtn(q.options[idx].text, q.optLang)));
+
+  mount(
+    h('div', { class: 'game-top' },
+      h('button', { class: 'btn ghost small', type: 'button', onclick: async () => {
+        if (await confirmQuit()) { clearInterval(tick); stopSpeaking(); onQuit?.(); }
+      } }, '✕ Çık'),
+      h('div', { class: 'game-title' }, title),
+      timer),
+    h('div', { class: 'progress-text' }, progress),
+    h('div', { class: 'question card' },
+      h('div', { class: 'q-label' }, promptLabel),
+      h('div', { class: 'q-prompt' + (q.type === 'desc_en' ? ' long' : '') }, q.prompt, speakBtn(q.prompt, q.promptLang, 'big'))),
+    h('div', { class: 'options' }, buttons),
+  );
+  if (speechSettings.auto) speak(q.prompt, q.promptLang);
+}
+
+export function confirmQuit() {
+  return new Promise((resolve) => {
+    const close = (v) => { overlay.remove(); resolve(v); };
+    const overlay = h('div', { class: 'modal-bg', onclick: (e) => e.target === overlay && close(false) },
+      h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' },
+        h('p', {}, 'Oyundan çıkmak istiyor musun? Şimdiye kadar verdiğin cevaplar kaydedildi.'),
+        h('div', { class: 'modal-actions' },
+          h('button', { class: 'btn secondary small', type: 'button', onclick: () => close(false) }, 'Devam et'),
+          h('button', { class: 'btn danger small', type: 'button', onclick: () => close(true) }, 'Çık'))));
+    document.body.append(overlay);
+  });
+}
+
+// ---------------------------------------------------------------- sonuç ekranı
+export function resultView({ title, stats, wrongItems = [], wrongTitle = 'Yanlış bildiklerin', extra, actions }) {
+  mount(
+    gameTop(title),
+    h('div', { class: 'result card' },
+      h('div', { class: 'result-emoji', 'aria-hidden': 'true' }, stats.emoji || '🎉'),
+      h('h2', {}, stats.headline),
+      h('div', { class: 'stat-grid' }, stats.items.map(([label, value, cls]) =>
+        h('div', { class: 'stat ' + (cls || '') }, h('div', { class: 'stat-val' }, value), h('div', { class: 'stat-label' }, label))))),
+    extra,
+    wrongItems.length ? h('div', { class: 'card wrong-list' },
+      h('h3', {}, wrongTitle),
+      wrongItems.map((it) => h('div', { class: 'wrong-item' },
+        h('div', {}, h('b', {}, it.word.en), speakBtn(it.word.en, 'en'),
+          h('div', { class: 'muted' }, it.word.tr.join(', '))),
+        it.note && h('span', { class: 'chip bad' }, it.note)))) : null,
+    h('div', { class: 'menu-actions' }, actions),
+  );
+}
+
+// ---------------------------------------------------------------- kelime kartı (tüm bilgiler)
+export function wordDetails(w) {
+  const line = (text, lang) => h('div', { class: 'd-line' }, h('span', {}, text), speakBtn(text, lang));
+  return h('div', { class: 'details' },
+    h('div', { class: 'd-head' }, h('b', {}, w.en), speakBtn(w.en, 'en'), h('span', { class: 'wtype' }, ' ' + w.types.join(', '))),
+    h('div', { class: 'd-block' }, w.tr.map((t) => line(t, 'tr'))),
+    w.description && h('div', { class: 'd-block' }, h('div', { class: 'd-label' }, 'Açıklama'), line(w.description, 'en')),
+    w.synonyms.length ? h('div', { class: 'd-block' }, h('div', { class: 'd-label' }, 'Eş anlamlılar'),
+      h('div', { class: 'd-line' }, h('span', {}, w.synonyms.join(', ')), speakBtn(w.synonyms.join(', '), 'en'))) : null,
+    w.examples.length ? h('div', { class: 'd-block' }, h('div', { class: 'd-label' }, 'Örnekler'), w.examples.map((e) => line(e, 'en'))) : null,
+  );
+}
