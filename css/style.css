@@ -451,3 +451,17 @@ code { background: #ecebf7; padding: 1px 6px; border-radius: 6px; font-size: .95
 }
 .listen small { font-size: 13px; font-weight: 700; color: var(--brand); }
 .listen:hover { border-color: var(--brand-2); }
+
+/* ---------------------------------------------------------------- Cümle Tamamlama + havuz */
+.wmeta.left { justify-content: flex-start; margin-top: 6px; }
+.sentence-q { font-size: 20px; line-height: 1.6; font-weight: 500; }
+.blank { display: inline-block; padding: 0 6px; margin: 0 2px; border-radius: 6px; background: #eceefe; color: #2f3290; font-weight: 700; letter-spacing: 1px; }
+.blank.filled { background: #e5f6ee; color: #146c47; letter-spacing: 0; }
+.sentence-item .sentence-q { font-size: 16px; }
+.sentence-item s { color: var(--bad); }
+.card.pool { margin-top: 12px; }
+.card.pool h3 { margin: 0 0 10px; font-size: 16px; }
+.pool-items { display: flex; flex-wrap: wrap; gap: 6px; }
+.pool-item { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px; border-radius: 999px; background: #f3f2ee; font-size: 14px; }
+.pool-del { border: 0; background: transparent; cursor: pointer; width: 22px; height: 22px; border-radius: 50%; color: var(--ink-soft); font-size: 16px; line-height: 1; }
+.pool-del:hover { background: #fdeceb; color: var(--bad); }
