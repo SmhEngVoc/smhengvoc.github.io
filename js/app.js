@@ -4,11 +4,11 @@ import { h, mount, brand, toast } from './ui.js';
 import { loginScreen, signupScreen, verifyScreen, forgotScreen, newPasswordScreen } from './auth.js';
 
 export const GAMES = [
-  { id: 'kelime-testi',   ico: '📝', name: 'Kelime Testi',        desc: 'Kartlarla çalış, eşiğe ulaşana kadar test et.' },
+  { id: 'kelime-testi',   ico: '📝', name: 'Kelime Testi',        desc: 'Kartlarla çalış, eşiğe ulaşana kadar test et.', ready: true },
   { id: 'bil-bitir',      ico: '🃏', name: 'Bil Bitir',           desc: 'Desteyi eşleştirerek bitir.' },
   { id: 'zamana-karsi',   ico: '⏱️', name: 'Zamana Karşı',        desc: 'Süre bitmeden en çok kelimeyi bil.' },
   { id: 'a-dan-z',        ico: '🔤', name: "A'dan Z'ye",          desc: 'Her harften bir kelime.' },
-  { id: 'hizli-test',     ico: '⚡', name: 'Hızlı Test',          desc: 'Her kelime bir kez, hızlıca.' },
+  { id: 'hizli-test',     ico: '⚡', name: 'Hızlı Test',          desc: 'Her kelime bir kez, hızlıca.', ready: true },
   { id: 'kayip-harfler',  ico: '🧩', name: 'Kayıp Harfler',       desc: 'Eksik harfleri tamamla.' },
   { id: 'cumle',          ico: '✍️', name: 'Cümle Tamamlama',     desc: 'Boşluğa doğru kelimeyi koy.' },
   { id: 'dinle-yaz',      ico: '🎧', name: 'Dinle ve Yaz',        desc: 'Duyduğun kelimeyi yaz.' },
@@ -23,6 +23,9 @@ const PRIVATE = {
   'yeni-sifre': newPasswordScreen,
   // Admin paneli sadece açılınca yüklenir; oyuncular bu kodu hiç indirmez
   admin: async (p) => (await import('./admin.js')).adminScreen(p),
+  // Oyunlar da açıldıklarında yüklenir
+  'hizli-test': async () => (await import('./games/hizli-test.js')).hizliTestScreen(),
+  'kelime-testi': async () => (await import('./games/kelime-testi.js')).kelimeTestiScreen(),
 };
 let params = {};
 
@@ -67,9 +70,10 @@ async function menuScreen() {
     const locked = g.memberOnly && me.isGuest;
     return h('button', {
       class: 'game' + (g.wide ? ' wide' : '') + (locked ? ' locked' : ''), type: 'button',
-      onclick: () => toast(locked ? 'Günün Tekrarı için üye olman gerekiyor.' : `${g.name} çok yakında geliyor.`),
+      onclick: () => (locked ? toast('Günün Tekrarı için üye olman gerekiyor.')
+        : g.ready ? go(g.id) : toast(`${g.name} çok yakında geliyor.`)),
     },
-      h('span', { class: 'soon' }, locked ? 'Üyelere özel' : 'Yakında'),
+      !g.ready && h('span', { class: 'soon' }, locked ? 'Üyelere özel' : 'Yakında'),
       h('div', { class: 'ico', 'aria-hidden': 'true' }, g.ico),
       h('h3', {}, g.name),
       h('p', {}, g.desc));
