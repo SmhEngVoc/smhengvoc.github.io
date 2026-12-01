@@ -1,0 +1,113 @@
+// Uygulamanın giriş noktası: yönlendirme (router) ve ana menü
+import { sb, authState, onAuth, getProfile } from './sb.js';
+import { h, mount, brand, toast } from './ui.js';
+import { loginScreen, signupScreen, verifyScreen, forgotScreen, newPasswordScreen } from './auth.js';
+
+export const GAMES = [
+  { id: 'kelime-testi',   ico: '📝', name: 'Kelime Testi',        desc: 'Kartlarla çalış, eşiğe ulaşana kadar test et.' },
+  { id: 'bil-bitir',      ico: '🃏', name: 'Bil Bitir',           desc: 'Desteyi eşleştirerek bitir.' },
+  { id: 'zamana-karsi',   ico: '⏱️', name: 'Zamana Karşı',        desc: 'Süre bitmeden en çok kelimeyi bil.' },
+  { id: 'a-dan-z',        ico: '🔤', name: "A'dan Z'ye",          desc: 'Her harften bir kelime.' },
+  { id: 'hizli-test',     ico: '⚡', name: 'Hızlı Test',          desc: 'Her kelime bir kez, hızlıca.' },
+  { id: 'kayip-harfler',  ico: '🧩', name: 'Kayıp Harfler',       desc: 'Eksik harfleri tamamla.' },
+  { id: 'cumle',          ico: '✍️', name: 'Cümle Tamamlama',     desc: 'Boşluğa doğru kelimeyi koy.' },
+  { id: 'dinle-yaz',      ico: '🎧', name: 'Dinle ve Yaz',        desc: 'Duyduğun kelimeyi yaz.' },
+  { id: 'dogru-yanlis',   ico: '✅', name: 'Doğru mu Yanlış mı?', desc: 'Eşleşme doğru mu, hızlı karar ver.' },
+  { id: 'gunun-tekrari',  ico: '📅', name: 'Günün Tekrarı',       desc: 'Unutmak üzere olduğun kelimeler.', memberOnly: true, wide: true },
+];
+
+// ---------------------------------------------------------------- yönlendirme
+const PUBLIC = { giris: loginScreen, kayit: signupScreen, dogrula: verifyScreen, 'sifremi-unuttum': forgotScreen };
+const PRIVATE = { menu: menuScreen, 'yeni-sifre': newPasswordScreen };
+let params = {};
+
+export function go(name, p = {}) {
+  params = p;
+  const target = '#/' + name;
+  if (location.hash === target) render();
+  else location.hash = target;
+}
+
+async function render() {
+  const name = (location.hash.match(/^#\/([\w-]+)/) || [])[1] || 'menu';
+  const { data: { session } } = await sb.auth.getSession();
+  const p = params; params = {};
+
+  if (authState.recovery && session) { authState.recovery = false; return newPasswordScreen(); }
+  if (PRIVATE[name]) return session ? PRIVATE[name](p) : loginScreen();
+  if (PUBLIC[name]) {
+    // Üye zaten giriş yaptıysa giriş/kayıt ekranlarını atla (misafir kayıt olabilir)
+    const { data: { user } } = await sb.auth.getUser();
+    if (session && user && !user.is_anonymous && name !== 'dogrula') return go('menu');
+    return PUBLIC[name](p);
+  }
+  go('menu');
+}
+
+// ---------------------------------------------------------------- ana menü
+async function menuScreen() {
+  const me = await getProfile();
+  if (!me) return go('giris');
+
+  const badge = me.isGuest
+    ? h('span', { class: 'badge guest' }, 'Misafir')
+    : me.isAdmin ? h('span', { class: 'badge admin' }, 'Admin') : null;
+
+  const logout = h('button', {
+    class: 'btn ghost small', type: 'button',
+    onclick: async () => { await sb.auth.signOut(); go('giris'); },
+  }, me.isGuest ? 'Çık' : 'Çıkış');
+
+  const games = GAMES.map((g) => {
+    const locked = g.memberOnly && me.isGuest;
+    return h('button', {
+      class: 'game' + (g.wide ? ' wide' : '') + (locked ? ' locked' : ''), type: 'button',
+      onclick: () => toast(locked ? 'Günün Tekrarı için üye olman gerekiyor.' : `${g.name} çok yakında geliyor.`),
+    },
+      h('span', { class: 'soon' }, locked ? 'Üyelere özel' : 'Yakında'),
+      h('div', { class: 'ico', 'aria-hidden': 'true' }, g.ico),
+      h('h3', {}, g.name),
+      h('p', {}, g.desc));
+  });
+
+  const name = me.email ? me.email.split('@')[0] : '';
+  mount(
+    h('div', { class: 'topbar' }, brand(), h('div', { class: 'who' }, badge, logout)),
+    h('h2', { class: 'hello' }, me.isGuest ? 'Hoş geldin!' : `Merhaba ${name}!`),
+    h('p', { class: 'muted' }, 'Bugün hangi oyunu oynamak istersin?'),
+    me.isGuest && h('div', { class: 'guest-banner' },
+      h('span', {}, 'Misafir olarak oynuyorsun. Üye olursan ilerlemen kaydedilir.'),
+      h('button', { class: 'btn small', type: 'button', onclick: () => go('kayit') }, 'Üye ol')),
+    h('div', { class: 'games' }, games),
+    h('div', { class: 'menu-actions' },
+      !me.isGuest && h('button', { class: 'btn secondary', type: 'button', onclick: () => toast('İlerleme ekranı yakında geliyor.') }, '📈 İlerlemem'),
+      me.isAdmin && h('button', { class: 'btn', type: 'button', onclick: () => toast('Admin paneli bir sonraki adımda geliyor.') }, '🛠️ Admin paneli')),
+  );
+}
+
+// ---------------------------------------------------------------- başlatma
+async function start() {
+  // Mail linkinden hata ile dönüldüyse (ör. süresi dolmuş link) göster
+  const hashParams = new URLSearchParams(location.hash.replace(/^#\/?/, ''));
+  const linkError = hashParams.get('error_description');
+
+  await sb.auth.getSession(); // URL'deki oturum bilgisini işler
+  if (linkError) {
+    history.replaceState(null, '', location.pathname);
+    return loginScreen({ type: 'error', text: 'Bu link geçersiz ya da süresi dolmuş. Yeniden deneyebilirsin.' });
+  }
+  if (!/^#\/[\w-]+/.test(location.hash)) history.replaceState(null, '', location.pathname + '#/menu');
+  render();
+}
+
+window.addEventListener('hashchange', render);
+onAuth((event) => {
+  if (event === 'PASSWORD_RECOVERY') newPasswordScreen();
+  if (event === 'SIGNED_OUT' && !/#\/(giris|kayit|dogrula|sifremi-unuttum)/.test(location.hash)) go('giris');
+});
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+start();
