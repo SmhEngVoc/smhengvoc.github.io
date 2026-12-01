@@ -161,14 +161,14 @@ export async function useGuestPlay(me, game) {
   else toast(trError(error));
   return false;
 }
-async function guestRemaining(game) {
+export async function guestRemaining(game) {
   const { data } = await sb.rpc('guest_status');
   const row = (data || []).find((r) => r.game === game);
   return { left: 3 - (row?.used || 0), resetsAt: row?.resets_at };
 }
 
 // ---------------------------------------------------------------- ayar ekranı parçaları
-function chips(options, value, { multi = false, onChange } = {}) {
+export function chips(options, value, { multi = false, onChange } = {}) {
   let val = multi ? new Set(value || []) : value;
   const wrap = h('div', { class: 'chips' });
   const draw = () => {
@@ -191,10 +191,10 @@ function chips(options, value, { multi = false, onChange } = {}) {
   return wrap;
 }
 
-const section = (label, control, hint) =>
+export const section = (label, control, hint) =>
   h('div', { class: 'setup-row' }, h('div', { class: 'setup-label' }, label), control, hint && h('div', { class: 'hint' }, hint));
 
-function speechPanel() {
+export function speechPanel() {
   const auto = h('input', { type: 'checkbox', checked: speechSettings.auto });
   auto.addEventListener('change', () => { speechSettings.auto = auto.checked; saveSpeech(); });
   const rate = chips([['normal', 'Normal'], ['slow', 'Yavaş']], speechSettings.rate,
@@ -364,10 +364,10 @@ export function questionView({ title, progress, q, onAnswer, onNext, onQuit, tim
     h('div', { class: 'question card' },
       badge && h('div', { class: 'q-badge' }, badge),
       h('div', { class: 'q-label' }, promptLabel),
-      h('div', { class: 'q-prompt' + (q.type === 'desc_en' ? ' long' : '') }, q.prompt, speakBtn(q.prompt, q.promptLang, 'big'))),
+      h('div', { class: 'q-prompt' + (q.type === 'desc_en' ? ' long' : '') }, q.promptNode || q.prompt, speakBtn(q.speakText ?? q.prompt, q.promptLang, 'big'))),
     h('div', { class: 'options' }, buttons),
   );
-  if (speechSettings.auto) speak(q.prompt, q.promptLang);
+  if (speechSettings.auto) speak(q.speakText ?? q.prompt, q.promptLang);
 }
 
 export function confirmQuit() {
