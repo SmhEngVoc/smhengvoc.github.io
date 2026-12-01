@@ -1,6 +1,6 @@
 // Basit service worker: önce ağ, ağ yoksa önbellek.
 // Böylece güncellemeler hemen gelir, internet kesilince son sürüm açılır.
-const CACHE = 'mme-v2';
+const CACHE = 'mme-v3';
 const SHELL = ['./', './index.html', './css/style.css', './js/app.js', './js/auth.js',
   './js/sb.js', './js/ui.js', './js/config.js', './js/admin.js', './manifest.webmanifest', './icons/icon.svg'];
 
@@ -21,8 +21,10 @@ self.addEventListener('fetch', (e) => {
   const cacheable = req.method === 'GET' &&
     (url.origin === self.location.origin || url.hostname === 'cdn.jsdelivr.net');
   if (!cacheable) return;
+  // Kendi dosyalarımızda tarayıcı önbelleğini atlayıp sunucuya sor: güncellemeler anında gelsin
+  const fresh = url.origin === self.location.origin ? fetch(req, { cache: 'no-cache' }) : fetch(req);
   e.respondWith(
-    fetch(req)
+    fresh
       .then((res) => {
         if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
         return res;
