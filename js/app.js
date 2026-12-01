@@ -5,14 +5,14 @@ import { loginScreen, signupScreen, verifyScreen, forgotScreen, newPasswordScree
 
 export const GAMES = [
   { id: 'kelime-testi',   ico: '📝', name: 'Kelime Testi',        desc: 'Kartlarla çalış, eşiğe ulaşana kadar test et.', ready: true },
-  { id: 'bil-bitir',      ico: '🃏', name: 'Bil Bitir',           desc: 'Desteyi eşleştirerek bitir.' },
-  { id: 'zamana-karsi',   ico: '⏱️', name: 'Zamana Karşı',        desc: 'Süre bitmeden en çok kelimeyi bil.' },
-  { id: 'a-dan-z',        ico: '🔤', name: "A'dan Z'ye",          desc: 'Her harften bir kelime.' },
+  { id: 'bil-bitir',      ico: '🃏', name: 'Bil Bitir',           desc: 'Desteyi eşleştirerek bitir.', ready: true },
+  { id: 'zamana-karsi',   ico: '⏱️', name: 'Zamana Karşı',        desc: 'Süre bitmeden en çok kelimeyi bil.', ready: true },
+  { id: 'a-dan-z',        ico: '🔤', name: "A'dan Z'ye",          desc: 'Her harften bir kelime.', ready: true },
   { id: 'hizli-test',     ico: '⚡', name: 'Hızlı Test',          desc: 'Her kelime bir kez, hızlıca.', ready: true },
-  { id: 'kayip-harfler',  ico: '🧩', name: 'Kayıp Harfler',       desc: 'Eksik harfleri tamamla.' },
+  { id: 'kayip-harfler',  ico: '🧩', name: 'Kayıp Harfler',       desc: 'Eksik harfleri tamamla.', ready: true },
   { id: 'cumle',          ico: '✍️', name: 'Cümle Tamamlama',     desc: 'Boşluğa doğru kelimeyi koy.' },
-  { id: 'dinle-yaz',      ico: '🎧', name: 'Dinle ve Yaz',        desc: 'Duyduğun kelimeyi yaz.' },
-  { id: 'dogru-yanlis',   ico: '✅', name: 'Doğru mu Yanlış mı?', desc: 'Eşleşme doğru mu, hızlı karar ver.' },
+  { id: 'dinle-yaz',      ico: '🎧', name: 'Dinle ve Yaz',        desc: 'Duyduğun kelimeyi yaz.', ready: true },
+  { id: 'dogru-yanlis',   ico: '✅', name: 'Doğru mu Yanlış mı?', desc: 'Eşleşme doğru mu, hızlı karar ver.', ready: true },
   { id: 'gunun-tekrari',  ico: '📅', name: 'Günün Tekrarı',       desc: 'Unutmak üzere olduğun kelimeler.', memberOnly: true, wide: true },
 ];
 
@@ -26,6 +26,12 @@ const PRIVATE = {
   // Oyunlar da açıldıklarında yüklenir
   'hizli-test': async () => (await import('./games/hizli-test.js')).hizliTestScreen(),
   'kelime-testi': async () => (await import('./games/kelime-testi.js')).kelimeTestiScreen(),
+  'bil-bitir': async () => (await import('./games/bil-bitir.js')).bilBitirScreen(),
+  'zamana-karsi': async () => (await import('./games/zamana-karsi.js')).zamanaKarsiScreen(),
+  'a-dan-z': async () => (await import('./games/a-dan-z.js')).aDanZScreen(),
+  'dogru-yanlis': async () => (await import('./games/dogru-yanlis.js')).dogruYanlisScreen(),
+  'kayip-harfler': async () => (await import('./games/kayip-harfler.js')).kayipHarflerScreen(),
+  'dinle-yaz': async () => (await import('./games/dinle-yaz.js')).dinleYazScreen(),
 };
 let params = {};
 
