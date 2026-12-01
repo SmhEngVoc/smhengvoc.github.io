@@ -56,11 +56,12 @@ export async function adminScreen() {
 }
 
 function render() {
-  ({ kelimeler: wordsTab, kategoriler: categoriesTab, excel: excelTab })[state.tab]();
+  ({ kelimeler: wordsTab, kategoriler: categoriesTab, cumleler: sentencesTab, havuz: poolTab, excel: excelTab })[state.tab]();
 }
 
 function shell(...content) {
-  const tabs = [['kelimeler', 'Kelimeler'], ['kategoriler', 'Kategoriler'], ['excel', 'Excel ile yükle']];
+  const tabs = [['kelimeler', 'Kelimeler'], ['kategoriler', 'Kategoriler'], ['cumleler', 'Cümleler'],
+    ['havuz', 'Edat / bağlaç havuzu'], ['excel', 'Excel ile yükle']];
   mount(
     h('div', { class: 'topbar' }, brand(),
       h('button', { class: 'btn ghost small', type: 'button', onclick: () => go('menu') }, '← Menü')),
@@ -284,10 +285,217 @@ function categoriesTab() {
   );
 }
 
-// ================================================================ EXCEL
-let excel = null; // { rows, filter, missingCats, done }
+// ================================================================ CÜMLELER
+const SPAGE = 30;
+const sq = { q: '', page: 0 };
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// Parça cümlede ayrı bir kelime olarak geçiyor mu? ("in", "garden" içinde sayılmaz)
+const inSentence = (part, sentence) => new RegExp(`(^|[^\\p{L}\\p{N}])${escRe(part)}(?=$|[^\\p{L}\\p{N}])`, 'iu').test(sentence);
+
+// Cümle satırını kontrol eder: { errors: {alan: mesaj}, data }
+function checkSentence(v) {
+  const errors = {};
+  const add = (k, msg) => (errors[k] = errors[k] ? errors[k] + ' ' + msg : msg);
+  const sentence = String(v.sentence ?? '').trim();
+  if (!sentence) add('sentence', 'Cümle boş.');
+  const data = {
+    sentence,
+    key_words: splitList(v.key_words),
+    prepositions: splitList(v.prepositions).map((x) => x.toLowerCase()),
+    conjunctions: splitList(v.conjunctions).map((x) => x.toLowerCase()),
+  };
+  if (sentence) {
+    for (const [k, label] of [['key_words', 'kelime'], ['prepositions', 'edat'], ['conjunctions', 'bağlaç']])
+      for (const p of data[k]) if (!inSentence(p, sentence)) add(k, `'${p}' cümlede ayrı bir ${label} olarak bulunamadı.`);
+    if (!data.key_words.length && !data.prepositions.length && !data.conjunctions.length)
+      add('sentence', 'En az bir önemli kelime, edat ya da bağlaç girilmeli.');
+  }
+  return { errors, data };
+}
+
+function sentencesTab() {
+  const list = h('div', { class: 'wlist' }, h('p', { class: 'muted' }, 'Yükleniyor…'));
+  const info = h('p', { class: 'muted' });
+  const pager = h('div', { class: 'pager' });
+  const search = h('input', { type: 'search', placeholder: 'Cümlede ara', value: sq.q, class: 'grow' });
+  let timer;
+  search.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { sq.q = search.value.trim(); sq.page = 0; load(); }, 300);
+  });
+  shell(
+    h('div', { class: 'toolbar' }, search,
+      h('button', { class: 'btn small', type: 'button', onclick: () => sentenceForm() }, '+ Yeni cümle')),
+    info, list, pager,
+  );
+
+  async function load() {
+    const from = sq.page * SPAGE;
+    let q = sb.from('sentences').select('*', { count: 'exact' }).order('id', { ascending: false }).range(from, from + SPAGE - 1);
+    if (sq.q) q = q.ilike('sentence', `%${sq.q.replace(/[%_\\]/g, (m) => '\\' + m)}%`);
+    const { data, count, error } = await q;
+    if (error) return list.replaceChildren(message('error', trError(error)));
+    info.textContent = count ? `${count} cümle` : '';
+    list.replaceChildren(...(data.length ? data.map((s) =>
+      h('button', { class: 'wrow', type: 'button', onclick: () => sentenceForm(s) },
+        h('div', { class: 'wmain' },
+          h('div', {}, s.sentence),
+          h('div', { class: 'wmeta left' },
+            s.key_words.map((x) => h('span', { class: 'chip' }, x)),
+            s.prepositions.map((x) => h('span', { class: 'chip info' }, x)),
+            s.conjunctions.map((x) => h('span', { class: 'chip ok' }, x))))))
+      : [h('p', { class: 'muted' }, sq.q ? 'Aramaya uyan cümle yok.' : 'Henüz cümle yok. "+ Yeni cümle" ile ya da "Excel ile yükle" sekmesinden ekleyebilirsin.')]));
+    const pages = Math.ceil((count || 0) / SPAGE);
+    pager.replaceChildren(pages > 1 ? h('div', { class: 'pager-in' },
+      h('button', { class: 'btn secondary small', type: 'button', disabled: sq.page === 0, onclick: () => { sq.page--; load(); } }, '‹ Önceki'),
+      h('span', { class: 'muted' }, `${sq.page + 1} / ${pages}`),
+      h('button', { class: 'btn secondary small', type: 'button', disabled: sq.page >= pages - 1, onclick: () => { sq.page++; load(); } }, 'Sonraki ›'))
+      : '');
+  }
+  load();
+}
+
+function sentenceForm(s) {
+  const id = s?.id;
+  const slot = h('div', { class: 'full' });
+  const sentence = h('textarea', { rows: 2 }, s?.sentence || '');
+  const kw = h('input', { value: joinList(s?.key_words) });
+  const pr = h('input', { value: joinList(s?.prepositions) });
+  const cj = h('input', { value: joinList(s?.conjunctions) });
+  const lbl = (text, input, hint, full) =>
+    h('label', { class: 'field' + (full ? ' full' : '') }, h('span', {}, text), input, hint && h('div', { class: 'hint' }, hint));
+  const save = h('button', { class: 'btn', type: 'submit' }, id ? 'Kaydet' : 'Ekle');
+  const form = h('form', {
+    class: 'card form-grid',
+    onsubmit: (e) => {
+      e.preventDefault();
+      const { errors, data } = checkSentence({ sentence: sentence.value, key_words: kw.value, prepositions: pr.value, conjunctions: cj.value });
+      if (Object.keys(errors).length) return slot.replaceChildren(message('error', Object.values(errors).join(' ')));
+      busy(save, async () => {
+        const { error } = id ? await sb.from('sentences').update(data).eq('id', id) : await sb.from('sentences').insert(data);
+        if (error) return slot.replaceChildren(message('error', /duplicate|unique/i.test(error.message) ? 'Bu cümle zaten var.' : trError(error)));
+        toast(id ? 'Cümle güncellendi.' : 'Cümle eklendi.');
+        render();
+      });
+    },
+  },
+    slot,
+    lbl('Cümle *', sentence, null, true),
+    lbl('Önemli kelimeler', kw, 'Cümlede geçtiği haliyle, ; ile ayır: jumped; garden', true),
+    lbl('Edatlar', pr, '; ile ayır: over; in'),
+    lbl('Bağlaçlar', cj, '; ile ayır: and; because'),
+    h('div', { class: 'form-actions full' },
+      id && h('button', {
+        class: 'btn danger small', type: 'button',
+        onclick: async () => {
+          if (!(await confirmDialog('Bu cümle silinsin mi?'))) return;
+          const { error } = await sb.from('sentences').delete().eq('id', id);
+          if (error) return toast(trError(error));
+          toast('Cümle silindi.'); render();
+        },
+      }, 'Sil'),
+      h('span', { class: 'grow' }),
+      h('button', { class: 'btn secondary small', type: 'button', onclick: render }, 'Vazgeç'),
+      save),
+  );
+  shell(h('h2', { class: 'sub' }, id ? 'Cümleyi düzenle' : 'Yeni cümle'), form);
+}
+
+// ================================================================ HAVUZ (edat / bağlaç / önemli kelime)
+async function poolTab() {
+  shell(h('p', { class: 'muted' }, 'Yükleniyor…'));
+  const { data, error } = await sb.from('function_words').select('kind, word').order('word');
+  if (error) return shell(message('error', trError(error)));
+  const kinds = [['edat', 'Edatlar'], ['bağlaç', 'Bağlaçlar'], ['kelime', 'Önemli kelimeler']];
+
+  const word = h('input', { placeholder: 'Yeni edat ya da bağlaç', class: 'grow' });
+  const kind = select([['edat', 'Edat'], ['bağlaç', 'Bağlaç']], 'edat');
+  const add = h('button', { class: 'btn small', type: 'submit' }, 'Ekle');
+
+  shell(
+    h('p', { class: 'muted' }, 'Cümle Tamamlama oyununda yanlış şıklar bu havuzdan seçilir. Cümle ekledikçe yeni edat ve bağlaçlar buraya kendiliğinden eklenir. Yazım hatalı olanları silebilirsin.'),
+    h('form', {
+      class: 'toolbar',
+      onsubmit: (e) => {
+        e.preventDefault();
+        const v = word.value.trim().toLowerCase();
+        if (!v) return;
+        busy(add, async () => {
+          const { error: err } = await sb.from('function_words').insert({ kind: kind.value, word: v });
+          if (err) return toast(/duplicate|unique/i.test(err.message) ? 'Bu zaten havuzda var.' : trError(err));
+          toast('Havuza eklendi.'); poolTab();
+        });
+      },
+    }, word, kind, add),
+    ...kinds.map(([k, label]) => {
+      const items = data.filter((x) => x.kind === k);
+      return h('div', { class: 'card pool' },
+        h('h3', {}, `${label} (${items.length})`),
+        items.length ? h('div', { class: 'pool-items' }, items.map((x) =>
+          h('span', { class: 'pool-item' }, x.word,
+            h('button', {
+              type: 'button', class: 'pool-del', title: 'Sil', 'aria-label': `${x.word} sil`,
+              onclick: async () => {
+                if (!(await confirmDialog(`"${x.word}" havuzdan silinsin mi? Cümlelerdeki kullanımı değişmez.`))) return;
+                const { error: err } = await sb.from('function_words').delete().eq('kind', k).eq('word', x.word);
+                if (err) return toast(trError(err));
+                toast('Silindi.'); poolTab();
+              },
+            }, '×'))))
+          : h('p', { class: 'muted' }, 'Boş.'));
+    }),
+  );
+}
+
+// ================================================================ EXCEL (kelimeler ve cümleler)
+const SENT_COLS = [
+  { key: 'sentence',     label: 'Cümle',            required: true },
+  { key: 'key_words',    label: 'Önemli kelimeler', list: true },
+  { key: 'prepositions', label: 'Edatlar',          list: true },
+  { key: 'conjunctions', label: 'Bağlaçlar',        list: true },
+];
+const SENT_ALIASES = {
+  sentence: ['cümle', 'cümleler', 'sentence'],
+  key_words: ['önemlikelimeler', 'önemlikelime', 'kelimeler', 'anahtarkelimeler'],
+  prepositions: ['edatlar', 'edat', 'prepositions', 'preps', 'prep'],
+  conjunctions: ['bağlaçlar', 'bağlaç', 'conjunctions'],
+};
+
+// İki yükleme türünün farkları burada
+const KINDS = {
+  kelime: {
+    label: 'Kelimeler', table: 'words', keyField: 'en', cols: COLS, aliases: ALIASES,
+    shownCols: COLS.filter((c) => c.key !== 'examples' && c.key !== 'description'),
+    file: 'kelime', widths: [14, 30, 30, 24, 14, 44, 16, 8],
+    sample: () => ['run', 'koşmak; işletmek; yönetmek', 'to move quickly on foot', 'sprint; dash; manage',
+      'fiil; isim', 'I run every morning; She runs a small shop', state.cats[0]?.name || 'Spor', 'A1'],
+    refSheet: () => {
+      const n = Math.max(state.types.length, LEVELS.length, state.cats.length);
+      const ref = [['Tür', 'Seviye', 'Kategori']];
+      for (let i = 0; i < n; i++) ref.push([state.types[i] || '', LEVELS[i] || '', state.cats[i]?.name || '']);
+      return ref;
+    },
+    help: 'Veritabanında zaten olan kelimeler güncellenir.',
+  },
+  cumle: {
+    label: 'Cümleler', table: 'sentences', keyField: 'sentence', cols: SENT_COLS, aliases: SENT_ALIASES,
+    shownCols: SENT_COLS, file: 'cumle', widths: [60, 24, 16, 16],
+    sample: () => ['The cat jumped over the box in the garden.', 'jumped; garden', 'over; in', ''],
+    refSheet: null,
+    help: 'Önemli kelimeleri cümlede geçtiği haliyle yaz. Veritabanında aynısı olan cümleler güncellenir.',
+  },
+};
+
+let excel = null; // { kind, rows, filter, missingCats, done, fileName }
+let excelKind = 'kelime';
 
 function excelTab() {
+  const K = KINDS[excelKind];
+  const kindChips = h('div', { class: 'filters' }, Object.entries(KINDS).map(([k, c]) =>
+    h('button', {
+      type: 'button', class: 'filter' + (excelKind === k ? ' active' : ''),
+      onclick: () => { if (excelKind !== k) { excelKind = k; excel = null; excelTab(); } },
+    }, c.label)));
   const tpl = h('button', { class: 'btn secondary small', type: 'button' }, '⬇️ Şablonu indir');
   tpl.addEventListener('click', () => busy(tpl, downloadTemplate));
 
@@ -304,10 +512,11 @@ function excelTab() {
   drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); handle(e.dataTransfer.files[0]); });
 
   shell(
+    kindChips,
     h('div', { class: 'card steps' },
       h('div', {}, h('b', {}, '1. '), 'Şablonu indir ve doldur. Birden fazla değeri ', h('code', {}, ';'), ' ile ayır.'),
       tpl,
-      h('div', { class: 'mt' }, h('b', {}, '2. '), 'Doldurduğun dosyayı yükle. Önce önizleme gösterilir, onaylamadan hiçbir şey kaydedilmez. Veritabanında zaten olan kelimeler güncellenir.')),
+      h('div', { class: 'mt' }, h('b', {}, '2. '), 'Doldurduğun dosyayı yükle. Önce önizleme gösterilir, onaylamadan hiçbir şey kaydedilmez. ' + K.help)),
     drop,
     h('div', { id: 'preview' }),
   );
@@ -315,24 +524,23 @@ function excelTab() {
 }
 
 async function downloadTemplate() {
+  const K = KINDS[excelKind];
   const X = await loadXlsx();
   const wb = X.utils.book_new();
-  const head = COLS.map((c) => c.label + (c.required ? ' *' : ''));
-  const sample = ['run', 'koşmak; işletmek; yönetmek', 'to move quickly on foot', 'sprint; dash; manage',
-    'fiil; isim', 'I run every morning; She runs a small shop', state.cats[0]?.name || 'Spor', 'A1'];
-  const ws = X.utils.aoa_to_sheet([head, sample]);
-  ws['!cols'] = [14, 30, 30, 24, 14, 44, 16, 8].map((wch) => ({ wch }));
-  X.utils.book_append_sheet(wb, ws, 'Kelimeler');
-  const n = Math.max(state.types.length, LEVELS.length, state.cats.length);
-  const ref = [['Tür', 'Seviye', 'Kategori']];
-  for (let i = 0; i < n; i++) ref.push([state.types[i] || '', LEVELS[i] || '', state.cats[i]?.name || '']);
-  const ws2 = X.utils.aoa_to_sheet(ref);
-  ws2['!cols'] = [{ wch: 12 }, { wch: 8 }, { wch: 24 }];
-  X.utils.book_append_sheet(wb, ws2, 'Geçerli değerler');
-  X.writeFile(wb, 'kelime-sablonu.xlsx');
+  const head = K.cols.map((c) => c.label + (c.required ? ' *' : ''));
+  const ws = X.utils.aoa_to_sheet([head, K.sample()]);
+  ws['!cols'] = K.widths.map((wch) => ({ wch }));
+  X.utils.book_append_sheet(wb, ws, K.label);
+  if (K.refSheet) {
+    const ws2 = X.utils.aoa_to_sheet(K.refSheet());
+    ws2['!cols'] = [{ wch: 12 }, { wch: 8 }, { wch: 24 }];
+    X.utils.book_append_sheet(wb, ws2, 'Geçerli değerler');
+  }
+  X.writeFile(wb, `${K.file}-sablonu.xlsx`);
 }
 
 async function readFile(file) {
+  const K = KINDS[excelKind];
   const preview = document.getElementById('preview');
   preview.replaceChildren(h('p', { class: 'muted' }, 'Dosya okunuyor…'));
   try {
@@ -345,11 +553,11 @@ async function readFile(file) {
     // Başlıkları eşleştir
     const header = aoa[0].map((x) => norm(x));
     const idx = {};
-    for (const c of COLS) {
-      const i = header.findIndex((hd) => ALIASES[c.key].includes(hd));
+    for (const c of K.cols) {
+      const i = header.findIndex((hd) => K.aliases[c.key].includes(hd));
       if (i >= 0) idx[c.key] = i;
     }
-    const missing = COLS.filter((c) => c.required && idx[c.key] == null).map((c) => c.label);
+    const missing = K.cols.filter((c) => c.required && idx[c.key] == null).map((c) => c.label);
     if (missing.length) throw new Error(`Excel'de şu sütunlar bulunamadı: ${missing.join(', ')}. Şablondaki başlıkları kullan.`);
 
     const rows = [];
@@ -357,11 +565,11 @@ async function readFile(file) {
       const line = aoa[r];
       if (!line || line.every((v) => String(v).trim() === '')) continue;
       const get = (k) => (idx[k] == null ? '' : String(line[idx[k]] ?? '').trim());
-      rows.push({ rowNo: r + 1, raw: Object.fromEntries(COLS.map((c) => [c.key, get(c.key)])) });
+      rows.push({ rowNo: r + 1, raw: Object.fromEntries(K.cols.map((c) => [c.key, get(c.key)])) });
     }
-    if (!rows.length) throw new Error('Başlık satırının altında kelime bulunamadı.');
+    if (!rows.length) throw new Error('Başlık satırının altında veri bulunamadı.');
 
-    excel = { rows, filter: 'tum', fileName: file.name, done: null };
+    excel = { kind: excelKind, rows, filter: 'tum', fileName: file.name, done: null };
     await validateRows();
     renderPreview();
   } catch (err) {
@@ -370,64 +578,70 @@ async function readFile(file) {
   }
 }
 
-async function fetchExistingWords() {
+async function fetchExisting(K) {
   const map = new Map();
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await sb.from('words').select('id, en').order('id').range(from, from + 999);
+    const { data, error } = await sb.from(K.table).select(`id, ${K.keyField}`).order('id').range(from, from + 999);
     if (error) throw error;
-    data.forEach((w) => map.set(lower(w.en), w.id));
+    data.forEach((w) => map.set(lower(w[K.keyField]), w.id));
     if (data.length < 1000) break;
   }
   return map;
 }
 
-async function validateRows() {
-  const existing = await fetchExistingWords();
-  const catByName = new Map(state.cats.map((c) => [lower(c.name), c.id]));
-  const typeSet = new Set(state.types);
-  const seen = new Map();
-  const missingCats = new Map();
-
-  for (const row of excel.rows) {
-    const v = row.raw;
-    const errors = {};
-    const add = (k, msg) => (errors[k] = errors[k] ? errors[k] + ' ' + msg : msg);
-
-    const en = v.en.trim();
-    if (!en) add('en', 'İngilizce kelime boş.');
-    const tr = splitList(v.tr);
-    if (!tr.length) add('tr', 'Türkçe anlam boş.');
-    const types = splitList(v.types).map(lower);
-    if (!types.length) add('types', 'Tür boş.');
-    for (const t of types) if (!typeSet.has(t)) add('types', `'${t}' geçerli bir tür değil (${state.types.join(', ')}).`);
-    const level = v.level.toUpperCase();
-    if (!level) add('level', 'Seviye boş.');
-    else if (!LEVELS.includes(level)) add('level', `Seviye '${v.level}' geçersiz (${LEVELS.join(', ')} olmalı).`);
-    let category_id = null;
-    if (v.category) {
-      category_id = catByName.get(lower(v.category)) ?? null;
-      if (category_id == null) {
-        add('category', `'${v.category}' kategorisi tanımlı değil.`);
-        missingCats.set(lower(v.category), v.category);
-      }
+function checkWordRow(v, ctx) {
+  const errors = {};
+  const add = (k, msg) => (errors[k] = errors[k] ? errors[k] + ' ' + msg : msg);
+  const en = v.en.trim();
+  if (!en) add('en', 'İngilizce kelime boş.');
+  const tr = splitList(v.tr);
+  if (!tr.length) add('tr', 'Türkçe anlam boş.');
+  const types = splitList(v.types).map(lower);
+  if (!types.length) add('types', 'Tür boş.');
+  for (const t of types) if (!ctx.typeSet.has(t)) add('types', `'${t}' geçerli bir tür değil (${state.types.join(', ')}).`);
+  const level = v.level.toUpperCase();
+  if (!level) add('level', 'Seviye boş.');
+  else if (!LEVELS.includes(level)) add('level', `Seviye '${v.level}' geçersiz (${LEVELS.join(', ')} olmalı).`);
+  let category_id = null;
+  if (v.category) {
+    category_id = ctx.catByName.get(lower(v.category)) ?? null;
+    if (category_id == null) {
+      add('category', `'${v.category}' kategorisi tanımlı değil.`);
+      ctx.missingCats.set(lower(v.category), v.category);
     }
-    if (en) {
-      const key = lower(en);
-      if (seen.has(key)) add('en', `Bu kelime dosyada ${seen.get(key)}. satırda da var.`);
-      else seen.set(key, row.rowNo);
-    }
-
-    row.errors = errors;
-    row.existingId = en ? existing.get(lower(en)) ?? null : null;
-    row.status = Object.keys(errors).length ? 'hata' : row.existingId ? 'guncelle' : 'yeni';
-    row.data = {
-      en, tr, types, level, category_id,
-      description: v.description || null,
-      synonyms: splitList(v.synonyms),
-      examples: splitList(v.examples),
-    };
   }
-  excel.missingCats = [...missingCats.values()];
+  return {
+    errors,
+    data: { en, tr, types, level, category_id, description: v.description || null,
+      synonyms: splitList(v.synonyms), examples: splitList(v.examples) },
+  };
+}
+
+async function validateRows() {
+  const K = KINDS[excel.kind];
+  const existing = await fetchExisting(K);
+  const ctx = {
+    catByName: new Map(state.cats.map((c) => [lower(c.name), c.id])),
+    typeSet: new Set(state.types),
+    missingCats: new Map(),
+  };
+  const seen = new Map();
+  for (const row of excel.rows) {
+    const { errors, data } = excel.kind === 'kelime' ? checkWordRow(row.raw, ctx) : checkSentence(row.raw);
+    const keyVal = data[K.keyField];
+    if (keyVal) {
+      const k = lower(keyVal);
+      if (seen.has(k)) {
+        const msg = `Bu ${excel.kind === 'kelime' ? 'kelime' : 'cümle'} dosyada ${seen.get(k)}. satırda da var.`;
+        errors[K.keyField] = errors[K.keyField] ? errors[K.keyField] + ' ' + msg : msg;
+      } else seen.set(k, row.rowNo);
+    }
+    row.errors = errors;
+    row.data = data;
+    row.existingId = keyVal ? existing.get(lower(keyVal)) ?? null : null;
+    row.status = Object.keys(errors).length ? 'hata' : row.existingId ? 'guncelle' : 'yeni';
+  }
+  excel.missingCats = [...ctx.missingCats.values()];
 }
 
 const STATUS = {
@@ -438,6 +652,7 @@ const STATUS = {
 function renderPreview() {
   const preview = document.getElementById('preview');
   if (!preview || !excel) return;
+  const K = KINDS[excel.kind];
   const count = (s) => excel.rows.filter((r) => r.status === s).length;
   const ok = excel.rows.filter((r) => r.status === 'yeni' || r.status === 'guncelle');
   const bad = excel.rows.filter((r) => r.status === 'hata');
@@ -449,8 +664,7 @@ function renderPreview() {
   const shown = excel.rows.filter((r) => excel.filter === 'tum' || r.status === excel.filter);
   const LIMIT = 300;
 
-  const upload = h('button', { class: 'btn small', type: 'button', disabled: !ok.length },
-    `${ok.length} satırı yükle`);
+  const upload = h('button', { class: 'btn small', type: 'button', disabled: !ok.length }, `${ok.length} satırı yükle`);
   upload.addEventListener('click', () => busy(upload, () => uploadRows(ok)));
   const addCats = excel.missingCats?.length && !excel.done ? h('button', { class: 'btn secondary small', type: 'button' },
     `Eksik ${excel.missingCats.length} kategoriyi ekle`) : null;
@@ -464,18 +678,15 @@ function renderPreview() {
   const report = !bad.length ? null : h('button', { class: 'btn secondary small', type: 'button', onclick: () => downloadErrors(bad) },
     '⬇️ Hata raporunu indir');
 
-  const cellCls = (row, key) => (row.errors?.[key] ? 'err' : '');
   const table = h('div', { class: 'table-wrap' }, h('table', { class: 'ptable' },
     h('thead', {}, h('tr', {}, h('th', {}, 'Satır'), h('th', {}, 'Durum'),
-      ...COLS.filter((c) => c.key !== 'examples' && c.key !== 'description').map((c) => h('th', {}, c.label)),
-      h('th', {}, 'Hata'))),
+      ...K.shownCols.map((c) => h('th', {}, c.label)), h('th', {}, 'Hata'))),
     h('tbody', {}, shown.slice(0, LIMIT).map((r) => {
       const [label, cls] = STATUS[r.status];
       return h('tr', { class: r.status === 'hata' ? 'row-bad' : '' },
         h('td', {}, r.rowNo),
         h('td', {}, h('span', { class: `chip ${cls}` }, label)),
-        ...COLS.filter((c) => c.key !== 'examples' && c.key !== 'description')
-          .map((c) => h('td', { class: cellCls(r, c.key) }, r.raw[c.key])),
+        ...K.shownCols.map((c) => h('td', { class: r.errors?.[c.key] ? 'err' : '' }, r.raw[c.key])),
         h('td', { class: 'errtext' }, Object.values(r.errors || {}).join(' ')));
     }))));
 
@@ -496,6 +707,8 @@ function renderPreview() {
 }
 
 async function uploadRows(rows) {
+  const K = KINDS[excel.kind];
+  const noun = excel.kind === 'kelime' ? 'kelime' : 'cümle';
   const preview = document.getElementById('preview');
   const progress = h('p', { class: 'muted' });
   preview.prepend(progress);
@@ -505,18 +718,18 @@ async function uploadRows(rows) {
   const markFail = (r, err) => {
     failed++;
     r.status = 'hata';
-    r.errors = { en: /duplicate|unique/i.test(err.message) ? 'Bu kelime zaten var.' : err.message };
+    r.errors = { [K.keyField]: /duplicate|unique/i.test(err.message) ? `Bu ${noun} zaten var.` : err.message };
   };
 
-  // Yeni kelimeler: 200'lük gruplar, grup hata verirse tek tek dene
+  // Yeniler: 200'lük gruplar, grup hata verirse tek tek dene
   const news = rows.filter((r) => r.status === 'yeni');
   for (let i = 0; i < news.length; i += 200) {
     const chunk = news.slice(i, i + 200);
-    const { error } = await sb.from('words').insert(chunk.map((r) => r.data));
+    const { error } = await sb.from(K.table).insert(chunk.map((r) => r.data));
     if (!error) { chunk.forEach((r) => (r.status = 'eklendi')); inserted += chunk.length; }
     else {
       for (const r of chunk) {
-        const { error: e } = await sb.from('words').insert(r.data);
+        const { error: e } = await sb.from(K.table).insert(r.data);
         if (e) markFail(r, e); else { r.status = 'eklendi'; inserted++; }
         setProgress();
       }
@@ -528,7 +741,7 @@ async function uploadRows(rows) {
   const ups = rows.filter((r) => r.status === 'guncelle');
   for (let i = 0; i < ups.length; i += 6) {
     await Promise.all(ups.slice(i, i + 6).map(async (r) => {
-      const { error } = await sb.from('words').update(r.data).eq('id', r.existingId);
+      const { error } = await sb.from(K.table).update(r.data).eq('id', r.existingId);
       if (error) markFail(r, error); else { r.status = 'guncellendi'; updated++; }
     }));
     setProgress();
@@ -536,7 +749,7 @@ async function uploadRows(rows) {
 
   excel.done = {
     failed,
-    text: `${inserted} kelime eklendi, ${updated} kelime güncellendi` + (failed ? `, ${failed} satır yüklenemedi.` : '.'),
+    text: `${inserted} ${noun} eklendi, ${updated} ${noun} güncellendi` + (failed ? `, ${failed} satır yüklenemedi.` : '.'),
   };
   excel.filter = 'tum';
   renderPreview();
@@ -544,12 +757,13 @@ async function uploadRows(rows) {
 }
 
 async function downloadErrors(rows) {
+  const K = KINDS[excel.kind];
   const X = await loadXlsx();
-  const aoa = [['Satır', ...COLS.map((c) => c.label), 'Hata'],
-    ...rows.map((r) => [r.rowNo, ...COLS.map((c) => r.raw[c.key]), Object.values(r.errors || {}).join(' ')])];
+  const aoa = [['Satır', ...K.cols.map((c) => c.label), 'Hata'],
+    ...rows.map((r) => [r.rowNo, ...K.cols.map((c) => r.raw[c.key]), Object.values(r.errors || {}).join(' ')])];
   const ws = X.utils.aoa_to_sheet(aoa);
-  ws['!cols'] = [6, 14, 30, 30, 24, 14, 44, 16, 8, 60].map((wch) => ({ wch }));
+  ws['!cols'] = [6, ...K.widths, 60].map((wch) => ({ wch }));
   const wb = X.utils.book_new();
   X.utils.book_append_sheet(wb, ws, 'Hatalar');
-  X.writeFile(wb, 'kelime-hata-raporu.xlsx');
+  X.writeFile(wb, `${K.file}-hata-raporu.xlsx`);
 }
