@@ -17,6 +17,7 @@ export function h(tag, attrs = {}, ...children) {
 
 export function mount(...nodes) {
   const app = document.getElementById('app');
+  app.classList.remove('wide');
   app.replaceChildren(...nodes.filter((n) => n != null && n !== false));
   window.scrollTo(0, 0);
   const first = app.querySelector('input:not([type=hidden])');
