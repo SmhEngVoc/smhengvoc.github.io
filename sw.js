@@ -1,8 +1,8 @@
 // Basit service worker: önce ağ, ağ yoksa önbellek.
 // Böylece güncellemeler hemen gelir, internet kesilince son sürüm açılır.
-const CACHE = 'mme-v1';
+const CACHE = 'mme-v2';
 const SHELL = ['./', './index.html', './css/style.css', './js/app.js', './js/auth.js',
-  './js/sb.js', './js/ui.js', './js/config.js', './manifest.webmanifest', './icons/icon.svg'];
+  './js/sb.js', './js/ui.js', './js/config.js', './js/admin.js', './manifest.webmanifest', './icons/icon.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
