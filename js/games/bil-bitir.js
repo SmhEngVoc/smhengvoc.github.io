@@ -43,8 +43,10 @@ async function play(cfg, words, data, me) {
   const timed = cfg.mode === '5dk';
   const end = t0 + 5 * 60 * 1000;
 
-  // Yedek kelimeler: önce aynı filtreler, yetmezse diğer seviyeler
+  // Yedek kelimeler: önce aynı filtreler, yetmezse diğer seviyeler,
+  // o da yetmezse bu oyunda doğru bilinip desteden çıkan kelimeler geri gelir
   const reserve = [...words];
+  const solved = [];
   const otherLevels = shuffle(eligibleWords(data, { ...cfg, levels: [] })
     .filter((w) => !words.includes(w)));
   const usedIds = new Set();
@@ -52,12 +54,12 @@ async function play(cfg, words, data, me) {
 
   const add = (n) => {
     let added = 0;
-    for (const src of [reserve, otherLevels]) {
+    for (const src of [reserve, otherLevels, solved]) {
       for (let k = 0; k < src.length && added < n; ) {
         const w = src[k];
         const e = makeEntry(w, cfg.type);
         const clash = deck.some((d) => conflicts(d.w, w) || key(d.answer) === key(e.answer));
-        if (usedIds.has(w.id) || clash) { k++; continue; }
+        if ((src !== solved && usedIds.has(w.id)) || clash) { k++; continue; }
         src.splice(k, 1);
         usedIds.add(w.id);
         deck.push(e);
@@ -154,6 +156,7 @@ async function play(cfg, words, data, me) {
     const room = timed ? n : Math.min(n, CAP - deck.length);
     const added = add(room);
     if (added) toast(`${label} +${added} kelime eklendi`);
+    else toast(`${label} Eklenecek başka kelime kalmadı.`);
   };
 
   const choose = (d, el) => {
@@ -163,7 +166,7 @@ async function play(cfg, words, data, me) {
       stats.correct++;
       recordAnswer(me, d.w.id, GAME.id, true);
       el.classList.add('right');
-      setTimeout(() => { deck.splice(deck.indexOf(d), 1); ask(); }, 450);
+      setTimeout(() => { deck.splice(deck.indexOf(d), 1); solved.push(d.w); ask(); }, 450);
     } else {
       stats.wrong++;
       missed.set(current.w.id, current.w);
