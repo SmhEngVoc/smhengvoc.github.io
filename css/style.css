@@ -373,3 +373,81 @@ code { background: #ecebf7; padding: 1px 6px; border-radius: 6px; font-size: .95
 .wrong-item:first-of-type, .score-row:first-of-type { border-top: 0; }
 .score { font-weight: 700; font-variant-numeric: tabular-nums; }
 .score-row.bad .score { color: var(--bad); }
+
+/* ================= Oyunlar 2 ================= */
+.timer.urgent { color: var(--bad); font-weight: 800; }
+.q-badge {
+  width: 46px; height: 46px; border-radius: 13px; margin: -6px auto 12px; display: grid; place-items: center;
+  background: var(--brand); color: var(--accent); font-weight: 800; font-size: 26px;
+}
+
+/* Bil Bitir */
+.bb-prompt { margin-bottom: 10px; }
+.bb-hint { margin-top: 12px; color: #8a5a00; background: #fff4d6; border-radius: 10px; padding: 8px 12px; font-size: 15px; }
+.bb-actions { display: flex; justify-content: flex-end; margin-bottom: 10px; }
+.bb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.bb-card {
+  background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 12px 10px; min-height: 52px;
+  font-size: 15px; font-weight: 600; cursor: pointer; overflow-wrap: anywhere; transition: border-color .12s, background .12s, transform .08s;
+}
+.bb-card.small { font-size: 13px; }
+.bb-card:hover { border-color: #cfcde8; }
+.bb-card:active { transform: scale(.97); }
+.bb-card.right { border-color: var(--ok); background: #e5f6ee; color: #146c47; }
+.bb-card.wrong { border-color: var(--bad); background: #fdeceb; color: #9c2b2b; animation: shake .3s; }
+.bb-card.hint { border-color: var(--accent); background: #fff4d6; box-shadow: 0 0 0 3px rgba(255, 183, 3, .35); }
+
+/* Doğru mu Yanlış mı */
+.tf-pair { display: grid; gap: 6px; }
+.tf-top, .tf-bottom { font-size: 26px; font-weight: 800; overflow-wrap: anywhere; }
+.tf-top.long, .tf-bottom.long { font-size: 17px; font-weight: 600; }
+.tf-eq { color: var(--muted); font-weight: 800; }
+.tf-pair.is-true { border-color: var(--ok); }
+.tf-pair.is-false { border-color: var(--bad); }
+.tf-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tf-btn {
+  display: grid; justify-items: center; gap: 2px; border: 2px solid var(--line); background: var(--card);
+  border-radius: 16px; padding: 16px; font-size: 32px; font-weight: 800; cursor: pointer;
+}
+.tf-btn small { font-size: 14px; font-weight: 700; }
+.tf-btn.yes { color: var(--ok); } .tf-btn.no { color: var(--bad); }
+.tf-btn.right { background: #e5f6ee; border-color: var(--ok); }
+.tf-btn.wrong { background: #fdeceb; border-color: var(--bad); animation: shake .3s; }
+.tf-feedback { text-align: center; margin-top: 14px; min-height: 24px; }
+
+/* A'dan Z'ye */
+.alphabet { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 6px; }
+.abc { display: grid; place-items: center; height: 36px; border-radius: 9px; font-weight: 800; background: #f3f2ee; color: var(--muted); }
+.abc.ok { background: #e5f6ee; color: #146c47; }
+.abc.bad { background: #fdeceb; color: #9c2b2b; }
+
+/* Yazmalı oyunlar */
+.letters { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; margin: 4px 0 16px; }
+.letters .box {
+  width: 34px; height: 42px; border-radius: 9px; border: 2px solid var(--line); background: #fff;
+  display: grid; place-items: center; font-size: 20px; font-weight: 800; text-transform: lowercase;
+}
+.letters .box.given { background: #ecebf7; color: var(--brand); border-color: #d9d7f1; }
+.letters .box.typed { border-color: var(--brand-2); }
+.letters .box.solved { border-color: var(--ok); background: #e5f6ee; color: #146c47; }
+.letters .gap { width: 14px; display: grid; place-items: center; font-weight: 800; }
+.type-form { display: flex; gap: 8px; }
+.type-form .btn { width: auto; }
+.type-input {
+  flex: 1; min-width: 0; padding: 13px 14px; border: 2px solid var(--line); border-radius: 12px; font-size: 18px; font-weight: 600;
+}
+.type-input:focus { outline: none; border-color: var(--brand-2); }
+.type-input.right { border-color: var(--ok); background: #e5f6ee; }
+.type-input.shake { animation: shake .3s; border-color: var(--bad); }
+.type-msg { text-align: center; min-height: 24px; margin: 10px 0; font-weight: 600; }
+.type-msg.ok { color: var(--ok); } .type-msg.bad { color: var(--bad); }
+.type-actions { display: flex; justify-content: center; gap: 10px; }
+.type-actions .btn { width: auto; }
+.type-actions .btn + .btn { margin-top: 0; }
+.listen-btns { display: flex; justify-content: center; gap: 14px; }
+.listen {
+  display: grid; justify-items: center; gap: 2px; border: 2px solid var(--line); background: #f7f6ff; border-radius: 18px;
+  padding: 14px 22px; font-size: 34px; cursor: pointer;
+}
+.listen small { font-size: 13px; font-weight: 700; color: var(--brand); }
+.listen:hover { border-color: var(--brand-2); }
