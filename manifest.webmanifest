@@ -1,0 +1,15 @@
+{
+  "name": "Mind My English",
+  "short_name": "MindMyEnglish",
+  "description": "İngilizce–Türkçe kelime oyunları",
+  "lang": "tr",
+  "start_url": "./#/menu",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f3ef",
+  "theme_color": "#2b2d6e",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icons/icon-maskable.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}
