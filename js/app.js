@@ -10,7 +10,7 @@ export const GAMES = [
   { id: 'a-dan-z',        ico: '🔤', name: "A'dan Z'ye",          desc: 'Her harften bir kelime.', ready: true },
   { id: 'hizli-test',     ico: '⚡', name: 'Hızlı Test',          desc: 'Her kelime bir kez, hızlıca.', ready: true },
   { id: 'kayip-harfler',  ico: '🧩', name: 'Kayıp Harfler',       desc: 'Eksik harfleri tamamla.', ready: true },
-  { id: 'cumle',          ico: '✍️', name: 'Cümle Tamamlama',     desc: 'Boşluğa doğru kelimeyi koy.' },
+  { id: 'cumle',          ico: '✍️', name: 'Cümle Tamamlama',     desc: 'Boşluğa doğru kelimeyi koy.', ready: true },
   { id: 'dinle-yaz',      ico: '🎧', name: 'Dinle ve Yaz',        desc: 'Duyduğun kelimeyi yaz.', ready: true },
   { id: 'dogru-yanlis',   ico: '✅', name: 'Doğru mu Yanlış mı?', desc: 'Eşleşme doğru mu, hızlı karar ver.', ready: true },
   { id: 'gunun-tekrari',  ico: '📅', name: 'Günün Tekrarı',       desc: 'Unutmak üzere olduğun kelimeler.', memberOnly: true, wide: true },
@@ -32,6 +32,7 @@ const PRIVATE = {
   'dogru-yanlis': async () => (await import('./games/dogru-yanlis.js')).dogruYanlisScreen(),
   'kayip-harfler': async () => (await import('./games/kayip-harfler.js')).kayipHarflerScreen(),
   'dinle-yaz': async () => (await import('./games/dinle-yaz.js')).dinleYazScreen(),
+  cumle: async () => (await import('./games/cumle.js')).cumleScreen(),
 };
 let params = {};
 
