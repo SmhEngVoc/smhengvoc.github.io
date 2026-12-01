@@ -31,6 +31,12 @@ export function fmtTime(ms) {
   return m ? `${m} dk ${s % 60} sn` : `${s} sn`;
 }
 
+// Geri sayım için 2:05 biçimi
+export function clock(ms) {
+  const s = Math.ceil(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
 // İki kelime birbirinin cevabı sayılabilir mi? (ortak anlam ya da eş anlamlılık)
 export function conflicts(a, b) {
   if (a.id === b.id || key(a.en) === key(b.en)) return true;
@@ -218,13 +224,14 @@ export async function setupScreen(game, me) {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(SETUP_KEY(game.id)) || '{}'); } catch {}
   const cfg = { levels: [], cats: [], age: me.isGuest ? 'hepsi' : 'yeni', count: 10, choices: 4,
-    type: (game.types || Object.keys(TYPES))[0], threshold: 0, cards: true, ...game.defaults, ...saved };
+    type: (game.types || Object.keys(TYPES))[0], threshold: 0, cards: true, mode: 'rahat', duration: 3,
+    ...game.defaults, ...saved };
   if (me.isGuest) cfg.age = 'hepsi';
   cfg.cats = cfg.cats.filter((id) => data.cats.some((c) => c.id === id));
 
   const info = h('div', { class: 'pool-info' });
   const refresh = () => {
-    const n = eligibleWords(data, cfg).length;
+    const n = eligibleWords(data, cfg, game.extra).length;
     info.className = 'pool-info' + (n ? '' : ' empty');
     info.textContent = n
       ? `Bu seçimlerle ${n} kelime var.` + (n < cfg.count && game.fields.includes('count') ? ` Oyun ${n} kelimeyle oynanacak.` : '')
@@ -235,6 +242,11 @@ export async function setupScreen(game, me) {
 
   const rows = [];
   const f = game.fields;
+  if (f.includes('mode'))
+    rows.push(section('Mod', chips([['rahat', 'Rahat mod'], ['5dk', '5 dakika']], cfg.mode, { onChange: bind('mode') }),
+      'Rahat: süre sınırı yok · 5 dakika: süre bitince kalan kelimeler bilinmedi sayılır'));
+  if (f.includes('duration'))
+    rows.push(section('Süre (dakika)', chips([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => [n, String(n)]), cfg.duration, { onChange: bind('duration') })));
   if (f.includes('type')) {
     const types = game.types || Object.keys(TYPES);
     if (!types.includes(cfg.type)) cfg.type = types[0];
@@ -271,9 +283,10 @@ export async function setupScreen(game, me) {
   const startBtn = h('button', { class: 'btn', type: 'button' }, 'Başla');
   startBtn.addEventListener('click', () => busy(startBtn, async () => {
     try { localStorage.setItem(SETUP_KEY(game.id), JSON.stringify(cfg)); } catch {}
-    const pool = eligibleWords(data, cfg);
+    const pool = eligibleWords(data, cfg, game.extra);
     if (!pool.length) return;
     const n = f.includes('count') ? Math.min(cfg.count, pool.length) : pool.length;
+    if (game.minWords && pool.length < game.minWords) return toast(game.minWordsMsg || `Bu oyun için en az ${game.minWords} kelime gerekiyor.`, 4000);
     if (!(await useGuestPlay(me, game.id))) return;
     if (f.includes('count') && pool.length < cfg.count) toast(`Seçtiğin filtrelerde ${pool.length} kelime var, oyun ${n} kelimeyle başlıyor.`, 4000);
     game.onStart({ ...cfg }, shuffle(pool).slice(0, n), data, me);
@@ -303,15 +316,24 @@ export function gameTop(title, right) {
 /**
  * q: buildQuestion sonucu. onAnswer(ok, chosenText) cevapta, onNext() sonraki soruya geçerken çağrılır.
  */
-export function questionView({ title, progress, q, onAnswer, onNext, onQuit, timerStart }) {
+export function questionView({ title, progress, q, onAnswer, onNext, onQuit, timerStart, countdownEnd, onTimeout, label, badge }) {
   let answered = false;
   const timer = h('span', { class: 'timer' });
   let tick;
-  if (timerStart) {
+  if (countdownEnd) {
+    const upd = () => {
+      if (!timer.isConnected && tick) { clearInterval(tick); return; } // sayfadan çıkıldı
+      const left = countdownEnd - Date.now();
+      timer.textContent = '⏳ ' + clock(Math.max(0, left));
+      timer.classList.toggle('urgent', left < 15000);
+      if (left <= 0) { clearInterval(tick); onTimeout?.(); }
+    };
+    upd(); tick = setInterval(upd, 250);
+  } else if (timerStart) {
     const upd = () => (timer.textContent = '⏱ ' + fmtTime(Date.now() - timerStart));
     upd(); tick = setInterval(upd, 1000);
   }
-  const promptLabel = {
+  const promptLabel = label || {
     en_tr: 'Türkçe karşılığı hangisi?', tr_en: 'İngilizcesi hangisi?', en_desc: 'Bu kelimenin açıklaması hangisi?',
     desc_en: 'Bu açıklama hangi kelimenin?', syn: 'Eş anlamlısı hangisi?',
   }[q.type];
@@ -340,6 +362,7 @@ export function questionView({ title, progress, q, onAnswer, onNext, onQuit, tim
       timer),
     h('div', { class: 'progress-text' }, progress),
     h('div', { class: 'question card' },
+      badge && h('div', { class: 'q-badge' }, badge),
       h('div', { class: 'q-label' }, promptLabel),
       h('div', { class: 'q-prompt' + (q.type === 'desc_en' ? ' long' : '') }, q.prompt, speakBtn(q.prompt, q.promptLang, 'big'))),
     h('div', { class: 'options' }, buttons),
