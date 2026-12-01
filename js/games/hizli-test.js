@@ -1,0 +1,72 @@
+// Oyun 5: Hızlı Test — her kelime bir kez sorulur, kart aşaması yok
+import { h } from '../ui.js';
+import { go } from '../app.js';
+import { getProfile } from '../sb.js';
+import {
+  setupScreen, buildQuestion, questionView, resultView, recordAnswer,
+  startSession, endSession, useGuestPlay, fmtTime,
+} from '../game.js';
+
+const GAME = {
+  id: 'hizli_test',
+  title: 'Hızlı Test',
+  icon: '⚡',
+  desc: 'Her kelime bir kez sorulur. Yanlış yaptığın kelimeleri sonunda tekrar çalışabilirsin.',
+  fields: ['type', 'levels', 'cats', 'age', 'count', 'choices'],
+  countLabel: 'Soru sayısı',
+};
+
+export async function hizliTestScreen() {
+  const me = await getProfile();
+  if (!me) return go('giris');
+  setupScreen({ ...GAME, onStart: (cfg, words, data) => play(cfg, words, data, me) }, me);
+}
+
+async function play(cfg, words, data, me) {
+  const session = await startSession(me, GAME.id);
+  const t0 = Date.now();
+  let i = 0, correct = 0;
+  const wrong = [];
+
+  const finish = () => {
+    endSession(session);
+    const total = words.length;
+    const pct = Math.round((correct / total) * 100);
+    resultView({
+      title: GAME.title,
+      stats: {
+        emoji: pct >= 80 ? '🏆' : pct >= 50 ? '👏' : '💪',
+        headline: pct >= 80 ? 'Harika!' : pct >= 50 ? 'Güzel gidiyor!' : 'Pratik yaptıkça gelişeceksin!',
+        items: [['Doğru', correct, 'ok'], ['Yanlış', wrong.length, 'bad'], ['Başarı', '%' + pct], ['Süre', fmtTime(Date.now() - t0)]],
+      },
+      wrongItems: wrong.map((q) => ({ word: q.word })),
+      actions: [
+        wrong.length ? h('button', {
+          class: 'btn', type: 'button',
+          onclick: async () => { if (await useGuestPlay(me, GAME.id)) play(cfg, wrong.map((q) => q.word), data, me); },
+        }, `Yanlışları tekrar çalış (${wrong.length})`) : null,
+        h('button', { class: 'btn secondary', type: 'button', onclick: () => hizliTestScreen() }, 'Yeni test'),
+        h('button', { class: 'btn ghost', type: 'button', onclick: () => go('menu') }, 'Menüye dön'),
+      ],
+    });
+  };
+
+  const next = () => {
+    if (i >= words.length) return finish();
+    const w = words[i++];
+    const q = buildQuestion(w, cfg.type, cfg.choices, words, data.words);
+    questionView({
+      title: GAME.title,
+      progress: `Soru ${i} / ${words.length}`,
+      q,
+      timerStart: t0,
+      onAnswer: (ok) => {
+        if (ok) correct++; else wrong.push(q);
+        recordAnswer(me, w.id, GAME.id, ok);
+      },
+      onNext: next,
+      onQuit: () => { endSession(session); go('menu'); },
+    });
+  };
+  next();
+}
