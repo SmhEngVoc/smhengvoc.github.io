@@ -1,5 +1,5 @@
 // Kullanıcı izleme: ilerleme (gün/hafta/ay), yüzdelik dilimler, dilimden oyun açma
-import { h, mount, message } from './ui.js';
+import { h, mount, message, toast, busy } from './ui.js';
 import { go } from './app.js';
 import { sb, getProfile, trError } from './sb.js';
 import { gameTop, chips, fetchAll, setReview, clearReview } from './game.js';
@@ -220,7 +220,35 @@ export async function progressScreen() {
     bandBox,
     gameBox,
     h('p', { class: 'privacy' }, '🔒 Uygulama içinde senden başka kimse istatistiklerini göremez.'),
+    h('details', { class: 'card danger-zone' },
+      h('summary', {}, 'Geçmişimi sil'),
+      h('p', { class: 'muted' }, 'Tüm cevap geçmişin, kelime istatistiklerin, oyun süren ve serin kalıcı olarak silinir. Kelimelerin hepsi sana yeniymiş gibi görünür. Bu işlem geri alınamaz.'),
+      h('button', { class: 'btn danger small', type: 'button', onclick: (e) => resetStats(e.currentTarget) }, 'İstatistiklerimi sıfırla')),
   );
   drawProgress();
   drawBands();
+}
+
+// ---------------------------------------------------------------- geçmişi silme
+function resetStats(btn) {
+  const close = () => bg.remove();
+  const word = h('input', { placeholder: 'SIFIRLA', 'aria-label': 'Onay için SIFIRLA yaz', autocomplete: 'off' });
+  const ok = h('button', { class: 'btn danger small', type: 'button', disabled: true }, 'Kalıcı olarak sil');
+  word.addEventListener('input', () => (ok.disabled = word.value.trim().toLocaleUpperCase('tr') !== 'SIFIRLA'));
+  ok.addEventListener('click', () => busy(ok, async () => {
+    const { error } = await sb.rpc('reset_my_stats');
+    if (error) return toast(trError(error));
+    close();
+    toast('Geçmişin silindi. Yeni bir başlangıç! 🌱', 4000);
+    progressScreen();
+  }));
+  const bg = h('div', { class: 'modal-bg', onclick: (e) => e.target === bg && close() },
+    h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Geçmişi sil' },
+      h('h2', { style: 'margin:0 0 8px; font-size:20px' }, 'Geçmişin silinsin mi?'),
+      h('p', {}, 'Tüm istatistiklerin kalıcı olarak silinecek. Onaylamak için kutuya ', h('b', {}, 'SIFIRLA'), ' yaz.'),
+      word,
+      h('div', { class: 'modal-actions' },
+        h('button', { class: 'btn secondary small', type: 'button', onclick: close }, 'Vazgeç'), ok)));
+  document.body.append(bg);
+  word.focus();
 }
