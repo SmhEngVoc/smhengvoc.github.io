@@ -105,7 +105,7 @@ function sentenceParts(s, blanks, fill) {
   return { node: h('span', { class: 'sentence-q' }, nodes), speakText: speakText.replace(/\s+/g, ' ').trim() };
 }
 
-async function loadData() {
+export async function loadData() {
   const sentences = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await sb.from('sentences').select('id, sentence, key_words, prepositions, conjunctions')
