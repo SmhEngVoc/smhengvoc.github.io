@@ -34,6 +34,7 @@ export function trError(err) {
   const m = (err?.message || String(err || '')).toLowerCase();
   const wait = m.match(/after (\d+) seconds?/);
   if (wait) return `Güvenlik nedeniyle ${wait[1]} saniye bekleyip tekrar dene.`;
+  if (m.includes('banned')) return 'Bu hesap yönetici tarafından pasif hale getirildi. Giriş yapamazsın.';
   if (m.includes('invalid login credentials')) return 'E-posta veya şifre hatalı.';
   if (m.includes('email not confirmed')) return 'E-posta adresin henüz doğrulanmadı.';
   if (m.includes('user already registered') || m.includes('already been registered'))
