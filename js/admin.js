@@ -2,6 +2,7 @@
 import { sb, getProfile, trError } from './sb.js';
 import { h, mount, brand, toast, busy, message } from './ui.js';
 import { go } from './app.js';
+import { FIELDS, wordFields, showValue, sameValue, statusChip, fmtDate } from './feedback.js';
 
 const XLSX_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs';
 let XLSX;
@@ -52,16 +53,18 @@ export async function adminScreen() {
   const me = await getProfile();
   if (!me?.isAdmin) { toast('Bu sayfa sadece admin içindir.'); return go('menu'); }
   await loadLookups();
+  countPending();
   render();
 }
 
 function render() {
-  ({ kelimeler: wordsTab, kategoriler: categoriesTab, cumleler: sentencesTab, havuz: poolTab, excel: excelTab })[state.tab]();
+  ({ kelimeler: wordsTab, kategoriler: categoriesTab, cumleler: sentencesTab, havuz: poolTab, excel: excelTab, geribildirim: feedbackTab })[state.tab]();
 }
 
 function shell(...content) {
   const tabs = [['kelimeler', 'Kelimeler'], ['kategoriler', 'Kategoriler'], ['cumleler', 'Cümleler'],
-    ['havuz', 'Edat / bağlaç havuzu'], ['excel', 'Excel ile yükle']];
+    ['havuz', 'Edat / bağlaç havuzu'], ['excel', 'Excel ile yükle'],
+    ['geribildirim', state.pending ? `Geri bildirimler (${state.pending})` : 'Geri bildirimler']];
   mount(
     h('div', { class: 'topbar' }, brand(),
       h('button', { class: 'btn ghost small', type: 'button', onclick: () => go('menu') }, '← Menü')),
@@ -766,4 +769,97 @@ async function downloadErrors(rows) {
   const wb = X.utils.book_new();
   X.utils.book_append_sheet(wb, ws, 'Hatalar');
   X.writeFile(wb, `${K.file}-hata-raporu.xlsx`);
+}
+
+// ================================================================ GERİ BİLDİRİMLER
+async function countPending() {
+  const { count } = await sb.from('feedback').select('id', { count: 'exact', head: true }).eq('status', 'bekliyor');
+  const changed = (state.pending || 0) !== (count || 0);
+  state.pending = count || 0;
+  if (changed) render();
+}
+
+const fb = { filter: 'bekliyor' };
+async function feedbackTab() {
+  const list = h('div', {}, h('p', { class: 'muted' }, 'Yükleniyor…'));
+  shell(
+    h('div', { class: 'filters' }, [['bekliyor', 'Bekleyenler'], ['tum', 'Tümü']].map(([id, label]) =>
+      h('button', { type: 'button', class: 'filter' + (fb.filter === id ? ' active' : ''), onclick: () => { fb.filter = id; feedbackTab(); } }, label))),
+    list,
+  );
+  let q = sb.from('feedback').select('*').order('created_at', { ascending: fb.filter === 'bekliyor' }).limit(100);
+  if (fb.filter === 'bekliyor') q = q.eq('status', 'bekliyor');
+  const { data, error } = await q;
+  if (error) return list.replaceChildren(message('error', trError(error)));
+  if (!data.length) return list.replaceChildren(h('p', { class: 'muted' }, fb.filter === 'bekliyor' ? 'Bekleyen geri bildirim yok. 🎉' : 'Henüz geri bildirim yok.'));
+  const ids = [...new Set(data.filter((f) => f.word_id).map((f) => f.word_id))];
+  const words = new Map();
+  if (ids.length) {
+    const { data: ws } = await sb.from('words').select('*').in('id', ids);
+    (ws || []).forEach((w) => words.set(w.id, w));
+  }
+  list.replaceChildren(...data.map((f) => feedbackCard(f, words.get(f.word_id))));
+}
+
+function feedbackCard(f, word) {
+  const done = f.status !== 'bekliyor';
+  const who = f.is_guest ? 'Misafir' : f.sender_email || 'Bilinmiyor';
+  const reply = h('textarea', { rows: 2, placeholder: f.kind === 'genel' ? 'Cevabın (kullanıcının "Geri bildirimlerim" bölümünde görünür)' : 'Kullanıcıya not (zorunlu değil)' });
+  const slot = h('div');
+  const after = async (text) => { toast(text); await countPending(); feedbackTab(); };
+  const act = (btn, action, final) => busy(btn, async () => {
+    if (action === 'cevapla' && !reply.value.trim()) return slot.replaceChildren(message('error', 'Cevap boş olamaz.'));
+    const { error } = await sb.rpc('review_feedback', { p_id: f.id, p_action: action, p_final: final ?? null, p_reply: reply.value.trim() || null });
+    if (error) return slot.replaceChildren(message('error', trError(error)));
+    after({ onayla: 'Onaylandı, kelime güncellendi.', reddet: 'Reddedildi.', cevapla: 'Cevap gönderildi.' }[action]);
+  });
+  const del = h('button', {
+    class: 'btn danger small', type: 'button',
+    onclick: async () => {
+      if (!(await confirmDialog('Bu geri bildirim silinsin mi?'))) return;
+      const { error } = await sb.from('feedback').delete().eq('id', f.id);
+      if (error) return toast(trError(error));
+      after('Silindi.');
+    },
+  }, 'Sil');
+
+  const head = h('div', { class: 'fb-item-head' },
+    h('b', {}, f.kind === 'kelime' ? `Kelime önerisi: ${word?.en || f.proposed?.en || ''}` : 'Yorum'),
+    statusChip(f.status), h('span', { class: 'muted small' }, `${who} · ${fmtDate(f.created_at)}`));
+
+  if (f.kind === 'genel') {
+    return h('div', { class: 'card fb-admin' }, head, h('p', { class: 'fb-msg' }, f.message),
+      f.admin_reply && h('div', { class: 'fb-reply' }, h('b', {}, 'Cevabın: '), f.admin_reply),
+      !done && reply, slot,
+      h('div', { class: 'form-actions' }, del, h('span', { class: 'grow' }),
+        !done && h('button', { class: 'btn small', type: 'button', onclick: (e) => act(e.currentTarget, 'cevapla') }, 'Cevapla')));
+  }
+
+  // Kelime önerisi: şu anki ve önerilen bilgiler yan yana, değişenler renkli
+  const p = f.proposed || {};
+  const base = done ? null : word;
+  const diff = h('div', { class: 'table-wrap' }, h('table', { class: 'ptable fb-diff' },
+    h('thead', {}, h('tr', {}, h('th', {}, 'Alan'), h('th', {}, done ? 'Önerilen' : 'Şu anki'), !done && h('th', {}, 'Önerilen'))),
+    h('tbody', {}, FIELDS.map(([k, label]) => {
+      const changed = base && !sameValue(k, base[k], p[k]);
+      return h('tr', { class: changed ? 'changed' : '' }, h('td', {}, label),
+        h('td', {}, showValue(k, done ? p[k] : base?.[k], state.cats)),
+        !done && h('td', {}, showValue(k, p[k], state.cats)));
+    }))));
+  if (!word && !done) return h('div', { class: 'card fb-admin' }, head, message('error', 'Bu kelime silinmiş.'), h('div', { class: 'form-actions' }, del));
+  const form = !done && wordFields({ ...word, ...p }, { cats: state.cats, types: state.types });
+  const edit = h('details', { class: 'fb-edit' }, h('summary', {}, 'Önerilen hali düzenle'), form?.node);
+  return h('div', { class: 'card fb-admin' }, head, f.message && h('p', { class: 'fb-msg' }, f.message), diff,
+    f.admin_reply && h('div', { class: 'fb-reply' }, h('b', {}, 'Notun: '), f.admin_reply),
+    !done && edit, !done && reply, slot,
+    h('div', { class: 'form-actions' }, del, h('span', { class: 'grow' }),
+      !done && h('button', { class: 'btn secondary small', type: 'button', onclick: (e) => act(e.currentTarget, 'reddet') }, 'Reddet'),
+      !done && h('button', {
+        class: 'btn small', type: 'button',
+        onclick: (e) => {
+          const { data, error } = form.read();
+          if (error) return slot.replaceChildren(message('error', error));
+          act(e.currentTarget, 'onayla', data);
+        },
+      }, 'Onayla')));
 }
