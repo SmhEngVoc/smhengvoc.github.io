@@ -1,0 +1,388 @@
+// Oyun 11: Çengel Bulmaca — cevaplar hep İngilizce; ipucu türe göre Türkçe karşılıklar ya da İngilizce açıklama
+import { h, mount, toast } from '../ui.js';
+import { go } from '../app.js';
+import { getProfile } from '../sb.js';
+import { speakBtn, stopSpeaking } from '../speech.js';
+import {
+  setupScreen, eligibleWords, shuffle, conflicts, resultView, startSession, endSession, fmtTime, confirmQuit, useGuestPlay,
+} from '../game.js';
+import { setFeedbackContext } from '../feedback.js';
+
+const GAME = {
+  id: 'bulmaca',
+  title: 'Çengel Bulmaca',
+  icon: '🧠',
+  desc: 'Kesişen kelimelerle bulmacayı doldur. Cevaplar İngilizce; ipucu Türkçe karşılıklar ya da İngilizce açıklama. Bu oyunda istatistik tutulmaz.',
+  fields: ['type', 'levels', 'cats', 'age', 'count'],
+  types: ['tr_en', 'desc_en'],
+  countLabel: 'Kelime sayısı',
+  counts: [6, 8, 10, 12, 15],
+  defaults: { count: 10 },
+  extra: (w) => /^[a-z]{3,12}$/i.test(w.en.trim()),
+  minWords: 4,
+  minWordsMsg: 'Bulmaca için bu filtrelerde en az 4 uygun kelime gerekiyor (3-12 harfli, tek kelime).',
+};
+const MAX = 13;          // ızgara en fazla 13x13
+const A = 'a', D = 'd';  // yatay / dikey
+
+export async function bulmacaScreen() {
+  const me = await getProfile();
+  if (!me) return go('giris');
+  setupScreen({ ...GAME, onStart: (cfg, words, data) => play(cfg, words, data, me) }, me);
+}
+
+// ================================================================ bulmaca üretimi
+/**
+ * Kelimeleri kesiştirerek yerleştirir. Birkaç farklı sırayla dener, en çok kelime sığan
+ * (eşitse en küçük alanlı) sonucu döndürür. Dönen: { rows, cols, words: [{w, ans, r, c, dir}] }
+ */
+export function buildCrossword(cands, target, tries = 40, maxSize = MAX) {
+  let best = null;
+  for (let t = 0; t < tries; t++) {
+    const order = shuffle(cands).sort((x, y) => y.ans.length - x.ans.length + (Math.random() - 0.5) * 3);
+    const res = attempt(order, target, maxSize);
+    if (!best || res.words.length > best.words.length ||
+      (res.words.length === best.words.length && res.rows * res.cols < best.rows * best.cols)) best = res;
+    if (best.words.length >= target && t > 10) break;
+  }
+  return best;
+}
+
+function attempt(order, target, maxSize) {
+  const cell = new Map();   // "r,c" -> { ch, dirs:Set }
+  const placed = [];
+  let minR = 0, maxR = 0, minC = 0, maxC = 0;
+  const k = (r, c) => r + ',' + c;
+  const at = (r, c) => cell.get(k(r, c));
+
+  const fits = (ans, r, c, dir) => {
+    const dr = dir === D ? 1 : 0, dc = dir === A ? 1 : 0;
+    const n = ans.length;
+    const r2 = r + dr * (n - 1), c2 = c + dc * (n - 1);
+    if (Math.max(maxR, r2) - Math.min(minR, r) + 1 > maxSize) return -1;
+    if (Math.max(maxC, c2) - Math.min(minC, c) + 1 > maxSize) return -1;
+    if (at(r - dr, c - dc) || at(r2 + dr, c2 + dc)) return -1; // baş ve son komşusu boş olmalı
+    let cross = 0;
+    for (let i = 0; i < n; i++) {
+      const rr = r + dr * i, cc = c + dc * i;
+      const x = at(rr, cc);
+      if (x) {
+        if (x.ch !== ans[i] || x.dirs.has(dir)) return -1;
+        cross++;
+      } else {
+        // Yan komşular boş olmalı (yan yana paralel kelime oluşmasın)
+        if (at(rr + dc, cc + dr) || at(rr - dc, cc - dr)) return -1;
+      }
+    }
+    return cross;
+  };
+  const put = (w, ans, r, c, dir) => {
+    const dr = dir === D ? 1 : 0, dc = dir === A ? 1 : 0;
+    for (let i = 0; i < ans.length; i++) {
+      const rr = r + dr * i, cc = c + dc * i;
+      const x = at(rr, cc) || { ch: ans[i], dirs: new Set() };
+      x.dirs.add(dir);
+      cell.set(k(rr, cc), x);
+      minR = Math.min(minR, rr); maxR = Math.max(maxR, rr); minC = Math.min(minC, cc); maxC = Math.max(maxC, cc);
+    }
+    placed.push({ w, ans, r, c, dir });
+  };
+
+  const [first, ...rest] = order;
+  put(first.w, first.ans, 0, 0, Math.random() < 0.5 ? A : D);
+  const skipped = [];
+  const tryPlace = (cand) => {
+    let bestPos = null, bestScore = 0;
+    for (const p of placed) {
+      for (let i = 0; i < p.ans.length; i++) {
+        const pr = p.r + (p.dir === D ? i : 0), pc = p.c + (p.dir === A ? i : 0);
+        const dir = p.dir === A ? D : A;
+        for (let j = 0; j < cand.ans.length; j++) {
+          if (cand.ans[j] !== p.ans[i]) continue;
+          const r = dir === D ? pr - j : pr, c = dir === A ? pc - j : pc;
+          const s = fits(cand.ans, r, c, dir);
+          if (s <= 0) continue;
+          const score = s * 10 + Math.random() * 5;
+          if (score > bestScore) { bestScore = score; bestPos = [r, c, dir]; }
+        }
+      }
+    }
+    if (!bestPos) return false;
+    put(cand.w, cand.ans, ...bestPos);
+    return true;
+  };
+  for (const cand of rest) {
+    if (placed.length >= target) break;
+    if (!tryPlace(cand)) skipped.push(cand);
+  }
+  // Atlananlara bir şans daha (yeni kesişimler oluşmuş olabilir)
+  for (const cand of skipped) { if (placed.length >= target) break; tryPlace(cand); }
+
+  for (const p of placed) { p.r -= minR; p.c -= minC; }
+  return { rows: maxR - minR + 1, cols: maxC - minC + 1, words: placed };
+}
+
+// Numaralandırma: soldan sağa, yukarıdan aşağı okunuşa göre
+function numberWords(cw) {
+  const starts = new Map();
+  for (const p of cw.words) starts.set(p.r + ',' + p.c, true);
+  const keys = [...starts.keys()].map((s) => s.split(',').map(Number)).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const num = new Map(keys.map(([r, c], i) => [r + ',' + c, i + 1]));
+  for (const p of cw.words) p.num = num.get(p.r + ',' + p.c);
+  return num;
+}
+
+// ================================================================ oyun
+async function play(cfg, picked, data, me) {
+  // Seçilen kelimelerle başla, sığmazsa havuzdan yenilerini dene
+  const seen = new Set();
+  const cands = [];
+  for (const w of [...picked, ...shuffle(eligibleWords(data, cfg, GAME.extra))]) {
+    const ans = w.en.trim().toLowerCase();
+    if (seen.has(ans)) continue;
+    // Aynı anlamı taşıyan kelimeler aynı bulmacada olmasın (ör. home / house: "ev")
+    if (cands.some((c) => conflicts(c.w, w))) continue;
+    seen.add(ans);
+    cands.push({ w, ans });
+    if (cands.length >= Math.max(60, cfg.count * 4)) break;
+  }
+  const cw = buildCrossword(cands, cfg.count);
+  if (cw.words.length < 2) {
+    toast('Bu kelimelerle bulmaca kurulamadı. Filtreleri genişletmeyi dene.', 4000);
+    return bulmacaScreen();
+  }
+  if (cw.words.length < cfg.count) toast(`${cw.words.length} kelime bulmacaya sığdı.`, 3000);
+  const nums = numberWords(cw);
+
+  const session = await startSession(me, GAME.id);
+  const t0 = Date.now();
+  const clueOf = (w) => (cfg.type === 'desc_en' ? w.description : w.tr.join(', '));
+  const clueLang = cfg.type === 'desc_en' ? 'en' : 'tr';
+
+  // Hücreler
+  const cells = new Map(); // "r,c" -> { r, c, ans, val, given, el, words: {a, d} }
+  const key = (r, c) => r + ',' + c;
+  cw.words.forEach((p, idx) => {
+    for (let i = 0; i < p.ans.length; i++) {
+      const r = p.r + (p.dir === D ? i : 0), c = p.c + (p.dir === A ? i : 0);
+      const x = cells.get(key(r, c)) || { r, c, ans: p.ans[i], val: '', given: false, words: {} };
+      x.words[p.dir] = idx;
+      cells.set(key(r, c), x);
+    }
+    p.cells = [...Array(p.ans.length)].map((_, i) => key(p.r + (p.dir === D ? i : 0), p.c + (p.dir === A ? i : 0)));
+    p.solved = false; p.helped = false;
+  });
+
+  let sel = null, dir = A, hints = 0, over = false;
+  const grid = h('div', { class: 'cw-grid', style: `grid-template-columns: repeat(${cw.cols}, 1fr); --cols: ${cw.cols}` });
+  for (let r = 0; r < cw.rows; r++) {
+    for (let c = 0; c < cw.cols; c++) {
+      const x = cells.get(key(r, c));
+      if (!x) { grid.append(h('div', { class: 'cw-void' })); continue; }
+      x.chEl = h('span', { class: 'cw-ch' });
+      x.el = h('div', { class: 'cw-cell', onclick: () => select(x, true) },
+        nums.get(key(r, c)) ? h('span', { class: 'cw-num' }, nums.get(key(r, c))) : null, x.chEl);
+      grid.append(x.el);
+    }
+  }
+
+  // Görünmeyen giriş kutusu: telefonda klavyeyi açar
+  const input = h('input', {
+    class: 'cw-input', type: 'text', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false',
+    'aria-label': 'Harf yaz', value: ' ',
+  });
+  const clueBar = h('div', { class: 'cw-clue' });
+  const across = h('ol', { class: 'cw-list' });
+  const down = h('ol', { class: 'cw-list' });
+  const timer = h('span', { class: 'timer' });
+  const tick = setInterval(() => { if (!timer.isConnected) return clearInterval(tick); timer.textContent = '⏱ ' + fmtTime(Date.now() - t0); }, 1000);
+  timer.textContent = '⏱ 0 sn';
+
+  const curWord = () => (sel ? cw.words[sel.words[dir] ?? sel.words[dir === A ? D : A]] : null);
+
+  const draw = () => {
+    const w = curWord();
+    const inWord = new Set(w ? w.cells : []);
+    for (const x of cells.values()) {
+      x.chEl.textContent = x.val.toUpperCase();
+      x.el.className = 'cw-cell' + (inWord.has(key(x.r, x.c)) ? ' word' : '') + (x === sel ? ' sel' : '') +
+        (x.given ? ' given' : '') + (isSolvedCell(x) ? ' ok' : '') + (x.bad ? ' bad' : '');
+    }
+    if (w) {
+      clueBar.replaceChildren(
+        h('span', { class: 'cw-clue-num' }, `${w.num} ${w.dir === A ? '→' : '↓'}`),
+        h('span', { class: 'cw-clue-text' }, clueOf(w.w), h('span', { class: 'muted' }, ` (${w.ans.length})`)),
+        speakBtn(clueOf(w.w), clueLang));
+      setFeedbackContext({ word: w.w, el: clueBar });
+    } else clueBar.replaceChildren(h('span', { class: 'muted' }, 'Bir kareye dokun.'));
+    const item = (p) => h('li', {
+      class: (p.solved ? 'done' : '') + (p === w ? ' cur' : ''),
+      onclick: () => { dir = p.dir; select(cells.get(p.cells.find((k2) => !cells.get(k2).val) || p.cells[0]), false); },
+    }, h('b', {}, p.num + '. '), clueOf(p.w), h('span', { class: 'muted' }, ` (${p.ans.length})`));
+    across.replaceChildren(...cw.words.filter((p) => p.dir === A).sort((a, b) => a.num - b.num).map(item));
+    down.replaceChildren(...cw.words.filter((p) => p.dir === D).sort((a, b) => a.num - b.num).map(item));
+  };
+  const isSolvedCell = (x) => Object.values(x.words).some((i) => cw.words[i].solved);
+
+  function select(x, toggle) {
+    if (!x || over) return;
+    if (toggle && x === sel && x.words[A] != null && x.words[D] != null) dir = dir === A ? D : A;
+    else if (x.words[dir] == null) dir = x.words[A] != null ? A : D;
+    sel = x;
+    draw();
+    input.focus({ preventScroll: true });
+  }
+
+  const step = (delta) => {
+    const w = curWord();
+    if (!w) return;
+    const i = w.cells.indexOf(key(sel.r, sel.c));
+    const j = i + delta;
+    if (j >= 0 && j < w.cells.length) { sel = cells.get(w.cells[j]); draw(); }
+  };
+  const move = (dr, dc) => {
+    let r = sel.r + dr, c = sel.c + dc;
+    while (r >= 0 && c >= 0 && r < cw.rows && c < cw.cols) {
+      const x = cells.get(key(r, c));
+      if (x) { dir = dr ? D : A; if (x.words[dir] == null) dir = dir === A ? D : A; sel = x; draw(); return; }
+      r += dr; c += dc;
+    }
+  };
+
+  const checkWords = () => {
+    for (const p of cw.words) {
+      if (p.solved) continue;
+      if (p.cells.every((k2) => cells.get(k2).val === cells.get(k2).ans)) {
+        p.solved = true;
+        if (p.cells.some((k2) => cells.get(k2).given)) p.helped = true;
+      }
+    }
+    if (cw.words.every((p) => p.solved)) finish(false);
+  };
+
+  const typeLetter = (ch) => {
+    if (!sel || over || sel.given) { if (sel?.given) step(1); return; }
+    sel.val = ch.toLowerCase(); sel.bad = false;
+    checkWords();
+    if (over) return;
+    step(1);
+    draw();
+  };
+  const erase = () => {
+    if (!sel || over) return;
+    if (!sel.val || sel.given) { step(-1); if (!sel.given) sel.val = ''; }
+    else sel.val = '';
+    sel.bad = false;
+    draw();
+  };
+
+  input.addEventListener('input', () => {
+    const v = input.value;
+    if (v.length === 0) erase();
+    else {
+      const letters = v.replace(/[^a-z]/gi, '');
+      for (const ch of letters) typeLetter(ch);
+    }
+    input.value = ' ';
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Backspace' && input.value === ' ') { /* input olayı halleder */ }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); move(0, 1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); move(0, -1); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); move(1, 0); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1, 0); }
+    else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); nextWord(e.shiftKey ? -1 : 1); }
+  });
+
+  const ordered = () => [...cw.words].sort((a, b) => (a.dir === b.dir ? a.num - b.num : a.dir === A ? -1 : 1));
+  const nextWord = (d) => {
+    const list = ordered();
+    const i = list.indexOf(curWord());
+    for (let s = 1; s <= list.length; s++) {
+      const p = list[(i + d * s + list.length * 2) % list.length];
+      if (!p.solved || s === list.length) { dir = p.dir; select(cells.get(p.cells.find((k2) => !cells.get(k2).val) || p.cells[0]), false); return; }
+    }
+  };
+
+  const reveal = (x) => { if (!x.given) { x.val = x.ans; x.given = true; x.bad = false; } };
+  const hintBtn = h('button', { class: 'btn secondary small', type: 'button', onclick: () => {
+    if (!sel || over) return toast('Önce bir kareye dokun.');
+    if (sel.given || sel.val === sel.ans) return step(1);
+    reveal(sel); hints++; checkWords(); if (!over) { step(1); draw(); }
+    input.focus({ preventScroll: true });
+  } }, '💡 Harf aç');
+  const wordBtn = h('button', { class: 'btn secondary small', type: 'button', onclick: () => {
+    const w = curWord();
+    if (!w || over) return toast('Önce bir kareye dokun.');
+    if (w.solved) return;
+    w.cells.forEach((k2) => { if (cells.get(k2).val !== cells.get(k2).ans) { reveal(cells.get(k2)); hints++; } });
+    checkWords(); if (!over) draw();
+  } }, 'Kelimeyi aç');
+  const checkBtn = h('button', { class: 'btn secondary small', type: 'button', onclick: () => {
+    let wrong = 0;
+    for (const x of cells.values()) if (x.val && x.val !== x.ans) { x.bad = true; wrong++; }
+    draw();
+    toast(wrong ? `${wrong} harf yanlış (kırmızı).` : 'Şu ana kadar yazdıkların doğru 👍');
+  } }, 'Kontrol et');
+  const endBtn = h('button', { class: 'btn ghost small', type: 'button', onclick: async () => {
+    if (await confirmQuit('Bulmacayı bitirmek istiyor musun? Çözüm gösterilir, boş kalanlar çözülmemiş sayılır.', 'Bitir')) finish(true);
+  } }, 'Bitir');
+
+  function finish(gaveUp) {
+    if (over) return;
+    over = true;
+    clearInterval(tick);
+    stopSpeaking();
+    endSession(session);
+    const clean = cw.words.filter((p) => p.solved && !p.helped).length;
+    const missed = cw.words.filter((p) => !p.solved || p.helped);
+    const pct = Math.round((clean / cw.words.length) * 100);
+    const showSolved = () => resultView({
+      title: GAME.title,
+      stats: {
+        emoji: !gaveUp && !hints ? '🏆' : pct >= 50 ? '👏' : '💪',
+        headline: !gaveUp && !hints ? 'Kusursuz çözdün!' : !gaveUp ? 'Bulmaca tamam!' : 'Bir dahakine!',
+        items: [['Kelime', cw.words.length], ['Kendin çözdüğün', clean, 'ok'], ['Açılan harf', hints, hints ? 'bad' : ''], ['Süre', fmtTime(Date.now() - t0)]],
+      },
+      wrongTitle: 'Yardımla ya da çözülemeyen kelimeler',
+      wrongItems: missed.map((p) => ({ word: p.w, note: p.solved ? 'İpucu' : 'Çözülmedi' })),
+      actions: [
+        h('button', { class: 'btn', type: 'button', onclick: async () => { if (await useGuestPlay(me, GAME.id)) play(cfg, [], data, me); } }, 'Yeni bulmaca'),
+        h('button', { class: 'btn secondary', type: 'button', onclick: () => bulmacaScreen() }, 'Ayarları değiştir'),
+        h('button', { class: 'btn ghost', type: 'button', onclick: () => go('menu') }, 'Menüye dön'),
+      ],
+    });
+    if (gaveUp) {
+      // Çözümü kısa bir süre göster
+      for (const x of cells.values()) { if (x.val !== x.ans) { x.missed = true; } x.val = x.ans; }
+      for (const x of cells.values()) {
+        x.chEl.textContent = x.ans.toUpperCase();
+        x.el.className = 'cw-cell' + (x.missed ? ' missed' : ' ok');
+      }
+      clueBar.replaceChildren(h('span', {}, 'Çözüm'), h('button', { class: 'btn small', type: 'button', onclick: showSolved }, 'Sonuçları gör'));
+    } else {
+      draw();
+      setTimeout(showSolved, 900);
+    }
+  }
+
+  mount(
+    h('div', { class: 'game-top' },
+      h('button', { class: 'btn ghost small', type: 'button', onclick: async () => {
+        if (await confirmQuit()) { over = true; clearInterval(tick); stopSpeaking(); endSession(session); go('menu'); }
+      } }, '✕ Çık'),
+      h('div', { class: 'game-title' }, GAME.title),
+      timer),
+    clueBar,
+    h('div', { class: 'cw-wrap' }, grid),
+    input,
+    h('div', { class: 'cw-actions' }, hintBtn, wordBtn, checkBtn, endBtn),
+    h('div', { class: 'cw-clues' },
+      h('div', {}, h('h3', {}, 'Soldan sağa →'), across),
+      h('div', {}, h('h3', {}, 'Yukarıdan aşağı ↓'), down)),
+  );
+  // İlk kelimeyi seç
+  const first = ordered()[0];
+  dir = first.dir;
+  select(cells.get(first.cells[0]), false);
+}
