@@ -7,6 +7,7 @@ import {
   setupScreen, buildQuestion, resultView, recordAnswer, startSession, endSession,
   fmtTime, confirmQuit,
 } from '../game.js';
+import { setFeedbackContext } from '../feedback.js';
 
 const GAME = {
   id: 'dogru_yanlis',
@@ -25,14 +26,14 @@ export async function dogruYanlisScreen() {
 async function play(cfg, words, data, me) {
   const session = await startSession(me, GAME.id);
   const t0 = Date.now();
-  let i = 0, correct = 0;
+  let i = 0, correct = 0, skipped = 0;
   const wrong = [];
   // Eşleşmelerin yaklaşık yarısı doğru olsun
   const truth = words.map((_, k) => k % 2 === 0).sort(() => Math.random() - 0.5);
 
   const finish = () => {
     endSession(session);
-    const pct = Math.round((correct / words.length) * 100);
+    const pct = Math.round((correct / Math.max(1, words.length - skipped)) * 100); // hata bildirilenler sayılmaz
     resultView({
       title: GAME.title,
       stats: {
@@ -93,6 +94,7 @@ async function play(cfg, words, data, me) {
       h('div', { class: 'tf-buttons' }, no, yes),
       feedback,
     );
+    setFeedbackContext({ word: w, el: pair, onSent: () => { if (answered) return; answered = true; skipped++; next(); } });
     if (speechSettings.auto) speak(q.prompt, q.promptLang);
   };
   next();
