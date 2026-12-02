@@ -2,6 +2,7 @@
 import { sb, trError } from './sb.js';
 import { h, mount, toast, busy, message } from './ui.js';
 import { go } from './app.js';
+import { setFeedbackContext, gameNow } from './feedback.js';
 import { speak, speakBtn, stopSpeaking, speechSettings, saveSpeech } from './speech.js';
 
 export const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
@@ -392,14 +393,14 @@ export function gameTop(title, right) {
 /**
  * q: buildQuestion sonucu. onAnswer(ok, chosenText) cevapta, onNext() sonraki soruya geçerken çağrılır.
  */
-export function questionView({ title, progress, q, onAnswer, onNext, onQuit, timerStart, countdownEnd, onTimeout, label, badge }) {
+export function questionView({ title, progress, q, onAnswer, onNext, onSkip, onQuit, timerStart, countdownEnd, onTimeout, label, badge }) {
   let answered = false;
   const timer = h('span', { class: 'timer' });
   let tick;
   if (countdownEnd) {
     const upd = () => {
       if (!timer.isConnected && tick) { clearInterval(tick); return; } // sayfadan çıkıldı
-      const left = countdownEnd - Date.now();
+      const left = countdownEnd - gameNow();
       timer.textContent = '⏳ ' + clock(Math.max(0, left));
       timer.classList.toggle('urgent', left < 15000);
       if (left <= 0) { clearInterval(tick); onTimeout?.(); }
@@ -443,6 +444,11 @@ export function questionView({ title, progress, q, onAnswer, onNext, onQuit, tim
       h('div', { class: 'q-prompt' + (q.type === 'desc_en' ? ' long' : '') }, q.promptNode || q.prompt, speakBtn(q.speakText ?? q.prompt, q.promptLang, 'big'))),
     h('div', { class: 'options' }, buttons),
   );
+  // Bu kelime için hata bildirilirse soru sayılmaz, sıradakine geçilir
+  if (q.word) setFeedbackContext({
+    word: q.word, el: optButtons[0],
+    onSent: () => { if (answered) return; answered = true; clearInterval(tick); stopSpeaking(); (onSkip || onNext)?.(); },
+  });
   if (speechSettings.auto) speak(q.speakText ?? q.prompt, q.promptLang);
 }
 
