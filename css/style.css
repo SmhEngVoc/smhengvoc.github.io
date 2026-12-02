@@ -628,6 +628,33 @@ code { background: #ecebf7; padding: 1px 6px; border-radius: 6px; font-size: .95
 .podium-item { display: grid; gap: 2px; justify-items: center; }
 .medal { font-size: 30px; }
 
+/* ---------------------------------------------------------------- Çengel Bulmaca */
+.cw-clue { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 12px; margin-bottom: 10px; border-radius: 12px; background: #eceefe; font-size: 15px; line-height: 1.35; }
+.cw-clue-num { font-weight: 800; color: var(--brand); white-space: nowrap; }
+.cw-clue-text { flex: 1; overflow-wrap: anywhere; }
+.cw-wrap { display: flex; justify-content: center; margin-bottom: 12px; }
+.cw-grid { display: grid; gap: 2px; width: min(100%, calc(var(--cols) * 40px)); user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.cw-void { aspect-ratio: 1; }
+.cw-cell { position: relative; aspect-ratio: 1; background: #fff; border: 1.5px solid #c9c7f0; border-radius: 4px; display: grid; place-items: center; cursor: pointer; }
+.cw-cell.word { background: #eceefe; }
+.cw-cell.sel { background: #fff4d6; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(255, 183, 3, .45); z-index: 1; }
+.cw-cell.ok { background: #e5f6ee; border-color: var(--ok); }
+.cw-cell.ok.sel { border-color: var(--accent); }
+.cw-cell.given .cw-ch { color: var(--brand); }
+.cw-cell.bad .cw-ch { color: var(--bad); }
+.cw-cell.missed { background: #fdeceb; border-color: var(--bad); }
+.cw-ch { font-weight: 800; font-size: clamp(12px, calc(70vw / var(--cols, 10)), 20px); text-transform: uppercase; }
+.cw-num { position: absolute; top: 1px; left: 2px; font-size: 8px; font-weight: 700; color: var(--muted); line-height: 1; }
+.cw-input { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; }
+.cw-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 14px; }
+.cw-clues { display: grid; gap: 12px; }
+@media (min-width: 560px) { .cw-clues { grid-template-columns: 1fr 1fr; } }
+.cw-clues h3 { font-size: 15px; margin: 0 0 6px; }
+.cw-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 14px; }
+.cw-list li { padding: 6px 8px; border-radius: 8px; cursor: pointer; line-height: 1.35; }
+.cw-list li.cur { background: #eceefe; }
+.cw-list li.done { color: var(--muted); text-decoration: line-through; }
+
 /* ---------------------------------------------------------------- Karanlık mod (açık modun renk karşılıkları) */
 :root[data-theme="dark"] { color-scheme: dark;
   --ink: #ecebf6; --ink-soft: #b7b9d4; --muted: #8f91ae; --brand: #4f53d6; --brand-2: #a9acff; --accent: #ffc53d;
@@ -838,6 +865,21 @@ code { background: #ecebf7; padding: 1px 6px; border-radius: 6px; font-size: .95
 :root[data-theme="dark"] .score-row { border-radius: 10px; }
 :root[data-theme="dark"] .score-row.me { background: #2a2c5c; }
 :root[data-theme="dark"] .score-row .rank { color: var(--muted); }
+:root[data-theme="dark"] .cw-clue { border-radius: 12px; background: #2a2c5c; }
+:root[data-theme="dark"] .cw-clue-num { color: var(--brand-2); }
+:root[data-theme="dark"] .cw-cell { background: #1c1d3a; border: 1.5px solid #4a4c80; border-radius: 4px; }
+:root[data-theme="dark"] .cw-cell.word { background: #2a2c5c; }
+:root[data-theme="dark"] .cw-cell.sel { background: #3b3218; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(255, 183, 3, .45); }
+:root[data-theme="dark"] .cw-cell.ok { background: #173a2e; border-color: var(--ok); }
+:root[data-theme="dark"] .cw-cell.ok.sel { border-color: var(--accent); }
+:root[data-theme="dark"] .cw-cell.given .cw-ch { color: var(--brand-2); }
+:root[data-theme="dark"] .cw-cell.bad .cw-ch { color: var(--bad); }
+:root[data-theme="dark"] .cw-cell.missed { background: #43202a; border-color: var(--bad); }
+:root[data-theme="dark"] .cw-num { color: var(--muted); }
+:root[data-theme="dark"] .cw-input { border: 0; }
+:root[data-theme="dark"] .cw-list li { border-radius: 8px; }
+:root[data-theme="dark"] .cw-list li.cur { background: #2a2c5c; }
+:root[data-theme="dark"] .cw-list li.done { color: var(--muted); }
 :root[data-theme="dark"] .logo-mark { box-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
 :root[data-theme="dark"] #toast { background: #34366a; }
 .theme-btn { min-width: 44px; }
