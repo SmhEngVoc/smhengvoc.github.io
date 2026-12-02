@@ -195,9 +195,10 @@ export function chips(options, value, { multi = false, onChange } = {}) {
 // Hazır sayılar + en sonda elle sayı girilebilen kutu
 const COUNTS = [5, 10, 15, 20, 25, 30, 40, 50];
 const COUNT_MAX = 500;
-function countPicker(counts, value, onChange) {
+export function countPicker(counts, value, onChange, max = COUNT_MAX) {
+  const COUNT_MAX_ = max;
   const input = h('input', {
-    type: 'number', class: 'count-input', min: 1, max: COUNT_MAX, step: 1, inputmode: 'numeric',
+    type: 'number', class: 'count-input', min: 1, max: COUNT_MAX_, step: 1, inputmode: 'numeric',
     placeholder: 'Diğer', 'aria-label': 'Soru sayısını elle gir',
   });
   const c = chips(counts.map((n) => [n, String(n)]), value, { onChange: (v) => { input.value = ''; onChange(v); } });
@@ -205,13 +206,13 @@ function countPicker(counts, value, onChange) {
   input.addEventListener('input', () => {
     const n = Math.round(Number(input.value));
     if (!input.value || !(n >= 1)) return;
-    const v = Math.min(n, COUNT_MAX);
+    const v = Math.min(n, COUNT_MAX_);
     c.set(v); onChange(v);
   });
   input.addEventListener('change', () => {
     const n = Math.round(Number(input.value));
     if (!input.value || !(n >= 1)) { input.value = ''; if (!counts.includes(c.get())) { c.set(10); onChange(10); } return; }
-    if (n > COUNT_MAX) { input.value = COUNT_MAX; toast(`En fazla ${COUNT_MAX} soru seçilebilir.`); }
+    if (n > COUNT_MAX_) { input.value = COUNT_MAX_; toast(`En fazla ${COUNT_MAX_} soru seçilebilir.`); }
   });
   return h('div', { class: 'chips count-pick' }, c, input);
 }
