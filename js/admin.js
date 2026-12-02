@@ -1000,42 +1000,92 @@ async function adminsTab() {
     }, 'Yetkiyi kaldır'))));
 }
 
-// ================================================================ KULLANICILAR (pasif yapma)
+// ================================================================ KULLANICILAR
+const uq = { q: '', page: 0 };
+const UPAGE = 30;
+const ago = (t) => {
+  if (!t) return 'hiç';
+  const d = Math.floor((Date.now() - new Date(t)) / 864e5);
+  return d <= 0 ? 'bugün' : d === 1 ? 'dün' : d < 30 ? `${d} gün önce` : new Date(t).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' });
+};
+
 async function usersTab() {
+  const summary = h('div', { class: 'stat-grid users-stats' }, h('p', { class: 'muted' }, 'Yükleniyor…'));
   const list = h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Yükleniyor…'));
-  const email = h('input', { type: 'email', placeholder: 'kullanici@ornek.com', class: 'grow', 'aria-label': 'Pasif yapılacak kişinin e-postası' });
-  const btn = h('button', { class: 'btn danger small', type: 'submit' }, 'Pasif yap');
+  const info = h('p', { class: 'muted' });
+  const pager = h('div', { class: 'pager' });
+  const search = h('input', { type: 'search', placeholder: 'E-posta ile ara', value: uq.q, class: 'grow', 'aria-label': 'Kullanıcı ara' });
+  let timer;
+  search.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { uq.q = search.value.trim(); uq.page = 0; load(); }, 300);
+  });
   shell(
-    h('p', { class: 'muted' }, 'Pasif yapılan kullanıcı bu e-postayla bir daha giriş yapamaz, açık oturumları da kapatılır. Kullanıcının verileri silinmez; istersen sonra tekrar aktif edebilirsin.'),
-    h('form', {
-      class: 'toolbar', onsubmit: async (e) => {
-        e.preventDefault();
-        const v = email.value.trim();
-        if (!v) return;
-        if (!(await confirmDialog(`${v} pasif yapılsın mı? Bu e-postayla bir daha giriş yapamaz.`, 'Evet, pasif yap'))) return;
-        busy(btn, async () => {
-          const { error } = await sb.rpc('set_user_disabled', { p_email: v, p_disabled: true });
-          if (error) return toast(errText(error), 5000);
-          toast(`${v} pasif yapıldı.`);
-          usersTab();
-        });
-      },
-    }, email, btn),
-    h('h2', { class: 'sub' }, 'Pasif kullanıcılar'),
-    list,
+    summary,
+    h('h2', { class: 'sub' }, 'Üyeler'),
+    h('p', { class: 'muted' }, 'Pasif yapılan kullanıcı bu e-postayla bir daha giriş yapamaz, açık oturumu kapatılır. Verileri silinmez; istersen tekrar aktif edebilirsin.'),
+    h('div', { class: 'toolbar' }, search),
+    info, list, pager,
   );
-  const { data, error } = await sb.rpc('list_disabled_users');
-  if (error) return list.replaceChildren(message('error', trError(error)));
-  list.replaceChildren(...(data.length ? data.map((u) => h('div', { class: 'admin-row' },
-    h('span', { class: 'grow' }, u.email || '(e-postasız hesap)', h('span', { class: 'muted small' }, ' · ' + fmtDate(u.disabled_at))),
-    h('button', {
-      class: 'btn ghost small', type: 'button',
-      onclick: (e) => busy(e.currentTarget, async () => {
-        const { error: err } = await sb.rpc('set_user_disabled', { p_email: u.email, p_disabled: false });
-        if (err) return toast(errText(err), 5000);
-        toast(`${u.email} tekrar aktif.`);
-        usersTab();
-      }),
-    }, 'Aktif et')))
-    : [h('p', { class: 'muted' }, 'Pasif kullanıcı yok.')]));
+
+  const stat = (val, label, sub) => h('div', { class: 'stat' },
+    h('div', { class: 'stat-val' }, String(val ?? 0)), h('div', { class: 'stat-label' }, label), sub && h('div', { class: 'stat-sub' }, sub));
+  sb.rpc('admin_user_summary').then(({ data, error }) => {
+    if (error) return summary.replaceChildren(message('error', trError(error)));
+    const s = data?.[0] || {};
+    summary.replaceChildren(
+      stat(s.members, 'Üye', `son 7 gün: +${s.new_7d} · 30 gün: +${s.new_30d}`),
+      stat(s.active_today, 'Bugün oynayan üye'),
+      stat(s.active_7d, 'Son 7 gün oynayan', `30 gün: ${s.active_30d}`),
+      stat(s.guest_active_7d, 'Misafir (son 7 gün)', `toplam misafir: ${s.guests}`),
+      stat(s.admins, 'Admin'),
+      stat(s.disabled, 'Pasif'));
+  });
+
+  const act = (btn, fn, args, ok) => busy(btn, async () => {
+    const { error } = await sb.rpc(fn, args);
+    if (error) return toast(errText(error), 5000);
+    toast(ok); usersTab();
+  });
+
+  async function load() {
+    const { data, error } = await sb.rpc('admin_list_users', { p_q: uq.q, p_offset: uq.page * UPAGE, p_limit: UPAGE });
+    if (error) return list.replaceChildren(message('error', trError(error)));
+    const total = data[0]?.total || 0;
+    info.textContent = total ? `${total} üye` + (uq.q ? ' bulundu' : '') : '';
+    const me = await getProfile();
+    list.replaceChildren(...(data.length ? data.map((u) => h('div', { class: 'user-row' },
+      h('div', { class: 'grow' },
+        h('div', { class: 'user-mail' }, u.email || '(e-postasız hesap)',
+          u.id === me.id && h('span', { class: 'chip soft' }, 'sen'),
+          u.is_admin && h('span', { class: 'chip info' }, 'Admin'),
+          u.disabled_at && h('span', { class: 'chip bad' }, 'Pasif')),
+        h('div', { class: 'muted small' },
+          `Kayıt: ${ago(u.created_at)} · Son giriş: ${ago(u.last_sign_in_at)} · Son oyun: ${ago(u.last_played_at)}`)),
+      h('div', { class: 'user-actions' },
+        u.disabled_at
+          ? h('button', { class: 'btn ghost small', type: 'button',
+              onclick: (e) => act(e.currentTarget, 'set_user_disabled', { p_email: u.email, p_disabled: false }, `${u.email} tekrar aktif.`) }, 'Aktif et')
+          : !u.is_admin && u.id !== me.id && [
+              h('button', { class: 'btn ghost small', type: 'button',
+                onclick: async (e) => {
+                  const b = e.currentTarget;
+                  if (await confirmDialog(`${u.email} admin yapılsın mı? Kelimeleri, cümleleri ve kullanıcıları yönetebilecek.`, 'Evet, admin yap'))
+                    act(b, 'set_admin', { p_email: u.email, p_admin: true }, `${u.email} artık admin.`);
+                } }, 'Admin yap'),
+              h('button', { class: 'btn ghost small danger-text', type: 'button',
+                onclick: async (e) => {
+                  const b = e.currentTarget;
+                  if (await confirmDialog(`${u.email} pasif yapılsın mı? Bu e-postayla bir daha giriş yapamaz.`, 'Evet, pasif yap'))
+                    act(b, 'set_user_disabled', { p_email: u.email, p_disabled: true }, `${u.email} pasif yapıldı.`);
+                } }, 'Pasif yap')])))
+      : [h('p', { class: 'muted' }, uq.q ? 'Aramaya uyan üye yok.' : 'Henüz üye yok.')]));
+    const pages = Math.ceil(total / UPAGE);
+    pager.replaceChildren(pages > 1 ? h('div', { class: 'pager-in' },
+      h('button', { class: 'btn secondary small', type: 'button', disabled: uq.page === 0, onclick: () => { uq.page--; load(); } }, '‹ Önceki'),
+      h('span', { class: 'muted' }, `${uq.page + 1} / ${pages}`),
+      h('button', { class: 'btn secondary small', type: 'button', disabled: uq.page >= pages - 1, onclick: () => { uq.page++; load(); } }, 'Sonraki ›'))
+      : '');
+  }
+  load();
 }
