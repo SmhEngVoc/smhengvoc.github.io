@@ -15,6 +15,7 @@ export const GAMES = [
   { id: 'dinle-yaz',      ico: '🎧', name: 'Dinle ve Yaz',        desc: 'Duyduğun kelimeyi yaz.', ready: true },
   { id: 'dogru-yanlis',   ico: '✅', name: 'Doğru mu Yanlış mı?', desc: 'Eşleşme doğru mu, hızlı karar ver.', ready: true },
   { id: 'gunun-tekrari',  ico: '📅', name: 'Günün Tekrarı',       desc: 'Unutmak üzere olduğun kelimeler.', memberOnly: true, wide: true, ready: true },
+  { id: 'oda',            ico: '👥', name: 'Birlikte Oyna',       desc: 'Oda kur ya da koda katıl, arkadaşlarınla aynı anda yarış.', memberOnly: true, wide: true, ready: true },
 ];
 
 // ---------------------------------------------------------------- yönlendirme
@@ -36,6 +37,7 @@ const PRIVATE = {
   cumle: async () => (await import('./games/cumle.js')).cumleScreen(),
   ilerleme: async () => (await import('./progress.js')).progressScreen(),
   'gunun-tekrari': async () => (await import('./games/gunun-tekrari.js')).gununTekrariScreen(),
+  oda: async () => (await import('./room.js')).odaScreen(),
 };
 let params = {};
 
@@ -59,7 +61,12 @@ async function render() {
     toast('Bu hesap yönetici tarafından pasif hale getirildi. Giriş yapamazsın.', 6000);
     return loginScreen();
   }
-  if (PRIVATE[name]) return session ? PRIVATE[name](p) : loginScreen();
+  if (PRIVATE[name] && !session) {
+    // Davet linkiyle gelen, giriş yaptıktan sonra odaya dönsün
+    if (name === 'oda') try { sessionStorage.setItem('mme.after', location.hash); } catch {}
+    return loginScreen();
+  }
+  if (PRIVATE[name]) return PRIVATE[name](p);
   if (PUBLIC[name]) {
     // Üye zaten giriş yaptıysa giriş/kayıt ekranlarını atla (misafir kayıt olabilir)
     const { data: { user } } = await sb.auth.getUser();
@@ -85,6 +92,14 @@ async function menuScreen() {
   try { sessionStorage.removeItem('mme.review'); } catch {} // Günün Tekrarı modundan çık
   const me = await getProfile();
   if (!me) return go('giris');
+  // Davet linkinden gelen üye giriş yaptıktan sonra odaya döner
+  let after = null;
+  try { after = sessionStorage.getItem('mme.after'); } catch {}
+  if (after && !me.isGuest) {
+    try { sessionStorage.removeItem('mme.after'); } catch {}
+    location.hash = after;
+    return;
+  }
 
   const badge = me.isGuest
     ? h('span', { class: 'badge guest' }, 'Misafir')
@@ -99,7 +114,7 @@ async function menuScreen() {
     const locked = g.memberOnly && me.isGuest;
     return h('button', {
       class: 'game' + (g.wide ? ' wide' : '') + (locked ? ' locked' : ''), type: 'button',
-      onclick: () => (locked ? toast('Günün Tekrarı için üye olman gerekiyor.')
+      onclick: () => (locked ? toast(`${g.name} için üye olman gerekiyor.`)
         : g.ready ? go(g.id) : toast(`${g.name} çok yakında geliyor.`)),
     },
       !g.ready && h('span', { class: 'soon' }, locked ? 'Üyelere özel' : 'Yakında'),
