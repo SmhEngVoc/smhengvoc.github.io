@@ -233,11 +233,24 @@ function run(cfg, cw, nums, data, me, session, t0, rs) {
     }
   }
 
-  // Görünmeyen giriş kutusu: telefonda klavyeyi açar
-  const input = h('input', {
-    class: 'cw-input', type: 'text', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false',
-    'aria-label': 'Harf yaz', value: ' ',
-  });
+  // Ekran klavyesi: telefonun kendi klavyesi açılınca sayfa kaydığı için harfler buradan yazılır.
+  // Bilgisayarda fiziksel klavye de çalışır (aşağıdaki keydown).
+  const KEYS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+  const kbBtn = (label, cls, fn, aria) => {
+    const b = h('button', { type: 'button', class: 'cw-key' + (cls ? ' ' + cls : ''), 'aria-label': aria || label }, label);
+    // Dokunur dokunmaz yaz; odak almasın (odak alan düğme sayfayı kaydırabilir)
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); fn(); });
+    b.addEventListener('click', (e) => { if (e.detail === 0) fn(); }); // klavye ile Enter/Space
+    return b;
+  };
+  const keyboard = h('div', { class: 'cw-kb', role: 'group', 'aria-label': 'Harf klavyesi' },
+    ...KEYS.map((row, ri) => h('div', { class: 'cw-kb-row' },
+      ...[...row].map((ch) => kbBtn(ch.toUpperCase(), '', () => typeLetter(ch))),
+      ri === 2 ? kbBtn('⌫', 'wide', () => erase(), 'Sil') : null)),
+    h('div', { class: 'cw-kb-row' },
+      kbBtn('‹ Önceki', 'wide2', () => nextWord(-1), 'Önceki kelime'),
+      kbBtn('Yön ⇄', 'wide2', () => toggleDir(), 'Yönü değiştir'),
+      kbBtn('Sonraki ›', 'wide2', () => nextWord(1), 'Sonraki kelime')));
   const clueBar = h('div', { class: 'cw-clue' });
   const across = h('ol', { class: 'cw-list' });
   const down = h('ol', { class: 'cw-list' });
@@ -264,7 +277,10 @@ function run(cfg, cw, nums, data, me, session, t0, rs) {
     } else clueBar.replaceChildren(h('span', { class: 'muted' }, 'Bir kareye dokun.'));
     const item = (p) => h('li', {
       class: (p.solved ? 'done' : '') + (p === w ? ' cur' : ''),
-      onclick: () => { dir = p.dir; select(cells.get(p.cells.find((k2) => !cells.get(k2).val) || p.cells[0]), false); },
+      onclick: () => {
+        dir = p.dir; select(cells.get(p.cells.find((k2) => !cells.get(k2).val) || p.cells[0]), false);
+        grid.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      },
     }, h('b', {}, p.num + '. '), clueOf(p.w), h('span', { class: 'muted' }, ` (${p.ans.length})`));
     across.replaceChildren(...cw.words.filter((p) => p.dir === A).sort((a, b) => a.num - b.num).map(item));
     down.replaceChildren(...cw.words.filter((p) => p.dir === D).sort((a, b) => a.num - b.num).map(item));
@@ -277,7 +293,10 @@ function run(cfg, cw, nums, data, me, session, t0, rs) {
     else if (x.words[dir] == null) dir = x.words[A] != null ? A : D;
     sel = x;
     draw();
-    input.focus({ preventScroll: true });
+  }
+  function toggleDir() {
+    if (!sel || sel.words[A] == null || sel.words[D] == null) return;
+    dir = dir === A ? D : A; draw();
   }
 
   const step = (delta) => {
@@ -325,23 +344,19 @@ function run(cfg, cw, nums, data, me, session, t0, rs) {
     draw();
   };
 
-  input.addEventListener('input', () => {
-    const v = input.value;
-    if (v.length === 0) erase();
-    else {
-      const letters = v.replace(/[^a-z]/gi, '');
-      for (const ch of letters) typeLetter(ch);
-    }
-    input.value = ' ';
-  });
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Backspace' && input.value === ' ') { /* input olayı halleder */ }
+  const onKey = (e) => {
+    if (!grid.isConnected) return document.removeEventListener('keydown', onKey);
+    if (over || document.querySelector('.modal-bg') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (/^[a-z]$/i.test(e.key)) { e.preventDefault(); typeLetter(e.key); }
+    else if (e.key === 'Backspace') { e.preventDefault(); erase(); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); move(0, 1); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); move(0, -1); }
     else if (e.key === 'ArrowDown') { e.preventDefault(); move(1, 0); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1, 0); }
     else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); nextWord(e.shiftKey ? -1 : 1); }
-  });
+    else if (e.key === ' ') { e.preventDefault(); toggleDir(); }
+  };
+  document.addEventListener('keydown', onKey);
 
   const ordered = () => [...cw.words].sort((a, b) => (a.dir === b.dir ? a.num - b.num : a.dir === A ? -1 : 1));
   const nextWord = (d) => {
@@ -358,7 +373,6 @@ function run(cfg, cw, nums, data, me, session, t0, rs) {
     if (!sel || over) return toast('Önce bir kareye dokun.');
     if (sel.given || sel.val === sel.ans) return step(1);
     reveal(sel); hints++; checkWords(); save(); if (!over) { step(1); draw(); }
-    input.focus({ preventScroll: true });
   } }, '💡 Harf aç');
   const wordBtn = h('button', { class: 'btn secondary small', type: 'button', onclick: () => {
     const w = curWord();
@@ -425,12 +439,14 @@ function run(cfg, cw, nums, data, me, session, t0, rs) {
       timer),
     clueBar,
     h('div', { class: 'cw-wrap' }, grid),
-    input,
     h('div', { class: 'cw-actions' }, hintBtn, wordBtn, checkBtn, endBtn),
     h('div', { class: 'cw-clues' },
       h('div', {}, h('h3', {}, 'Soldan sağa →'), across),
       h('div', {}, h('h3', {}, 'Yukarıdan aşağı ↓'), down)),
+    keyboard,
   );
+  document.body.classList.add('cw-on');
+  const cleanup = setInterval(() => { if (!grid.isConnected) { document.body.classList.remove('cw-on'); clearInterval(cleanup); } }, 500);
   // İlk kelimeyi seç
   const first = ordered().find((p) => !p.solved) || ordered()[0];
   dir = first.dir;
