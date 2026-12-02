@@ -112,7 +112,7 @@ async function setupView(me) {
 
   mount(
     gameTop('Birlikte Oyna'),
-    h('p', { class: 'muted' }, 'Bir oda kur, kodu arkadaşlarına gönder. Herkes aynı soruyu aynı anda görür. Süre içinde doğru cevap veren hızına göre +5 ile +10 puan alır; yanlış cevap ya da cevapsız kalan soru -5 puan.'),
+    h('p', { class: 'muted' }, 'Bir oda kur, kodu arkadaşlarına gönder. Herkes aynı soruyu aynı anda görür. Süre içinde doğru cevap veren hızına göre +5 ile +10 puan alır; yanlış cevap ya da cevapsız kalan soru -5 puan. Puanlar ve doğru cevaplar oyunun sonunda açıklanır.'),
     h('form', { class: 'card room-join', onsubmit: doJoin },
       h('h2', { class: 'sub' }, 'Odaya katıl'),
       h('div', { class: 'join-row' }, joinCode, joinNick, join)),
@@ -311,26 +311,25 @@ function run(code, me, first) {
     };
     const t = setInterval(upd, 100);
 
-    const showResult = (r) => {
-      status.className = 'room-status ' + (r.correct ? 'ok' : 'bad');
-      status.replaceChildren(...[h('b', {}, r.correct ? `Doğru! +${r.points}` : `Yanlış ${r.points}`),
-        !r.correct && r.shown ? h('span', {}, ' · Doğrusu: ', h('b', {}, r.shown)) : null].filter(Boolean));
+    // Doğru / yanlış oyun sonunda gösterilir; burada sadece cevabın alındığı yazar
+    const showResult = () => {
+      status.className = 'room-status';
+      status.replaceChildren(h('b', {}, '✓ Cevabın alındı'), h('span', { class: 'muted' }, ' · Sonuçlar oyunun sonunda'));
     };
-    const submit = async (answer, mark) => {
+    const submit = async (answer) => {
       if (sent) return;
       sent = true;
       lock();
       status.className = 'room-status'; status.textContent = 'Gönderiliyor…';
       try {
-        const r = await rpc('room_answer', { p_code: code, p_idx: i, p_answer: answer });
-        mark?.(r);
-        showResult(r);
+        await rpc('room_answer', { p_code: code, p_idx: i, p_answer: answer });
+        showResult();
       } catch (e) { status.className = 'room-status bad'; status.textContent = errText(e); }
     };
 
     const ui = answerUI(p, submit);
     const lock = ui.lock;
-    if (q.mine) { lock(); ui.restore?.(q.mine.answer); showResult(q.mine); }
+    if (q.mine) { lock(); ui.restore?.(q.mine.answer); showResult(); }
 
     const [ico, name] = MODES[p.kind];
     show(
@@ -348,30 +347,34 @@ function run(code, me, first) {
     setFeedbackContext(null);
   }
 
-  // ------------------------------------------------ cevap gösterimi
+  // ------------------------------------------------ sorular arası kısa bekleme (sonuç gösterilmez)
   async function drawReveal(i) {
-    let [q] = await Promise.all([fetchQuestion(i), refresh()]);
-    for (let k = 0; k < 4 && !q.shown; k++) { await sleep(500); q = await fetchQuestion(i); } // saat farkı
+    let q = null;
+    try { q = await fetchQuestion(i); } catch {}
     if (!alive()) return;
-    const mine = q.mine;
-    const meRank = st.players.findIndex((p) => p.id === st.me) + 1;
-    const next = i + 1 < st.q_count ? `Sıradaki soru birazdan…` : 'Sonuçlar birazdan…';
+    const last = i + 1 >= st.q_count;
     show(
       h('div', { class: 'game-top' }, h('span'), h('div', { class: 'game-title' }, `Soru ${i + 1} / ${st.q_count}`), h('span')),
       h('div', { class: 'card reveal' },
-        h('div', { class: 'q-label' }, 'Doğru cevap'),
-        h('div', { class: 'reveal-answer' }, q.shown || '—'),
-        h('div', { class: 'reveal-me ' + (mine?.correct ? 'ok' : 'bad') },
-          mine ? (mine.correct ? `Doğru bildin: +${mine.points}` : `Yanlış: ${mine.points}`) : 'Cevap vermedin: -5'),
-        h('div', { class: 'muted small' }, `${q.answered} / ${st.players.length} kişi cevap verdi`)),
-      scoreboard(st, 5),
-      meRank > 5 ? h('p', { class: 'muted center' }, `Sen ${meRank}. sıradasın.`) : null,
-      h('p', { class: 'muted center' }, next),
+        h('div', { class: 'reveal-answer' }, q?.mine ? '✓ Cevabın alındı' : '⏰ Süre doldu'),
+        q && h('div', { class: 'muted small' }, `${q.answered} / ${st.players.length} kişi cevap verdi`),
+        h('p', { class: 'muted' }, last ? 'Sonuçlar birazdan…' : 'Sıradaki soru geliyor…')),
     );
   }
 
   // ------------------------------------------------ sonuç
   function drawEnd() {
+    const reviewBox = h('div', { class: 'card room-review' }, h('p', { class: 'muted' }, 'Cevaplar yükleniyor…'));
+    rpc('room_review', { p_code: code }).then((rows) => reviewBox.replaceChildren(
+      h('h3', {}, 'Soru soru cevapların'),
+      ...rows.map((x) => h('div', { class: 'rv-row ' + (x.correct ? 'ok' : 'bad') },
+        h('span', { class: 'rv-no' }, x.idx + 1),
+        h('div', { class: 'grow' },
+          h('div', { class: 'rv-q' }, questionText(x.payload)),
+          h('div', { class: 'small' }, 'Doğru cevap: ', h('b', {}, x.shown || '—')),
+          h('div', { class: 'muted small' }, x.answer == null ? 'Cevap vermedin' : `Senin cevabın: ${answerText(x.answer)}`)),
+        h('b', { class: 'rv-pts' }, (x.points > 0 ? '+' : '') + x.points))),
+    )).catch((e) => reviewBox.replaceChildren(message('error', errText(e))));
     const top = st.players.slice(0, 3);
     const medals = ['🥇', '🥈', '🥉'];
     const meRank = st.players.findIndex((p) => p.id === st.me) + 1;
@@ -383,6 +386,7 @@ function run(code, me, first) {
         h('div', { class: 'podium-row' }, top.map((p, k) => h('div', { class: 'podium-item' },
           h('div', { class: 'medal' }, medals[k]), h('b', {}, p.nick), h('div', { class: 'muted' }, `${p.score} puan`))))),
       scoreboard(st),
+      reviewBox,
       h('div', { class: 'menu-actions' },
         h('button', { class: 'btn', type: 'button', onclick: () => go('oda') }, 'Yeni oda'),
         h('button', { class: 'btn ghost', type: 'button', onclick: () => go('menu') }, 'Menüye dön')),
@@ -393,6 +397,17 @@ function run(code, me, first) {
   if (st.status === 'lobby') drawLobby();
   tick();
 }
+
+// Sonuç listesinde sorunun kısa metni
+function questionText(p) {
+  const [ico] = MODES[p.kind] || ['•'];
+  if (p.kind === 'hizli') return `${ico} ${p.prompt}`;
+  if (p.kind === 'dogru_yanlis') return `${ico} ${p.prompt} = ${p.shown_tr}`;
+  if (p.kind === 'kayip') return `${ico} ${p.clue}`;
+  if (p.kind === 'dinle') return `${ico} Dinleme`;
+  return `${ico} ${p.sentence}`;
+}
+const answerText = (a) => (a === 'dogru' ? 'Doğru' : a === 'yanlis' ? 'Yanlış' : a);
 
 function scoreboard(st, limit) {
   const rows = limit ? st.players.slice(0, limit) : st.players;
@@ -414,8 +429,7 @@ function answerUI(p, submit) {
       const b = h('button', { type: 'button', class: 'option' }, h('span', { class: 'opt-text' }, text));
       b.addEventListener('click', () => {
         b.classList.add('picked');
-        submit(text, (r) => { b.classList.remove('picked'); b.classList.add(r.correct ? 'right' : 'wrong');
-          if (!r.correct) btns.forEach((x, k) => p.options[k] === r.shown && x.classList.add('right')); });
+        submit(text);
       });
       return b;
     });
@@ -433,7 +447,7 @@ function answerUI(p, submit) {
   if (p.kind === 'dogru_yanlis') {
     const yes = h('button', { type: 'button', class: 'tf-btn yes' }, '✓', h('small', {}, 'Doğru'));
     const no = h('button', { type: 'button', class: 'tf-btn no' }, '✗', h('small', {}, 'Yanlış'));
-    const go2 = (b, v) => { b.classList.add('picked'); submit(v, (r) => { b.classList.remove('picked'); b.classList.add(r.correct ? 'right' : 'wrong'); }); };
+    const go2 = (b, v) => { b.classList.add('picked'); submit(v); };
     yes.addEventListener('click', () => go2(yes, 'dogru'));
     no.addEventListener('click', () => go2(no, 'yanlis'));
     lockers.push(() => { yes.disabled = no.disabled = true; });
@@ -473,7 +487,7 @@ function answerUI(p, submit) {
     class: 'type-form', onsubmit: (e) => {
       e.preventDefault();
       if (!input.value.trim()) return;
-      submit(norm(input.value), (r) => input.classList.add(r.correct ? 'right' : 'wrong'));
+      submit(norm(input.value));
     },
   }, input, send);
   draw();
