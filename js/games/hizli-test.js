@@ -30,7 +30,7 @@ async function play(cfg, words, data, me) {
 
   const finish = () => {
     endSession(session);
-    const total = words.length;
+    const total = Math.max(1, correct + wrong.length); // hata bildirilen sorular sayılmaz
     const pct = Math.round((correct / total) * 100);
     resultView({
       title: GAME.title,
