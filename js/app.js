@@ -13,7 +13,7 @@ export const GAMES = [
   { id: 'cumle',          ico: '✍️', name: 'Cümle Tamamlama',     desc: 'Boşluğa doğru kelimeyi koy.', ready: true },
   { id: 'dinle-yaz',      ico: '🎧', name: 'Dinle ve Yaz',        desc: 'Duyduğun kelimeyi yaz.', ready: true },
   { id: 'dogru-yanlis',   ico: '✅', name: 'Doğru mu Yanlış mı?', desc: 'Eşleşme doğru mu, hızlı karar ver.', ready: true },
-  { id: 'gunun-tekrari',  ico: '📅', name: 'Günün Tekrarı',       desc: 'Unutmak üzere olduğun kelimeler.', memberOnly: true, wide: true },
+  { id: 'gunun-tekrari',  ico: '📅', name: 'Günün Tekrarı',       desc: 'Unutmak üzere olduğun kelimeler.', memberOnly: true, wide: true, ready: true },
 ];
 
 // ---------------------------------------------------------------- yönlendirme
@@ -33,6 +33,7 @@ const PRIVATE = {
   'kayip-harfler': async () => (await import('./games/kayip-harfler.js')).kayipHarflerScreen(),
   'dinle-yaz': async () => (await import('./games/dinle-yaz.js')).dinleYazScreen(),
   cumle: async () => (await import('./games/cumle.js')).cumleScreen(),
+  'gunun-tekrari': async () => (await import('./games/gunun-tekrari.js')).gununTekrariScreen(),
 };
 let params = {};
 
@@ -61,6 +62,7 @@ async function render() {
 
 // ---------------------------------------------------------------- ana menü
 async function menuScreen() {
+  try { sessionStorage.removeItem('mme.review'); } catch {} // Günün Tekrarı modundan çık
   const me = await getProfile();
   if (!me) return go('giris');
 
