@@ -4,7 +4,7 @@ import { go } from '../app.js';
 import { getProfile } from '../sb.js';
 import { speakBtn } from '../speech.js';
 import { setupScreen, conflicts } from '../game.js';
-import { runTyping, isLetter, letterCount, fitsPattern } from './typing.js';
+import { runTyping, resumeTyping, isLetter, letterCount, fitsPattern } from './typing.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -18,9 +18,10 @@ const GAME = {
   extra: (w) => letterCount(w.en) >= 4,
 };
 
-export async function kayipHarflerScreen() {
+export async function kayipHarflerScreen(p) {
   const me = await getProfile();
   if (!me) return go('giris');
+  if (p?.resume) return resumeTyping(TYPING, me, () => kayipHarflerScreen());
   setupScreen({ ...GAME, onStart: (cfg, words, data) => runTyping(TYPING, cfg, words, data, me) }, me);
 }
 
