@@ -54,6 +54,11 @@ async function render() {
   showFab(!!session && !!PRIVATE[name] && name !== 'yeni-sifre');
 
   if (authState.recovery && session) { authState.recovery = false; return newPasswordScreen(); }
+  if (session && await isDisabled(session)) {
+    await sb.auth.signOut();
+    toast('Bu hesap yönetici tarafından pasif hale getirildi. Giriş yapamazsın.', 6000);
+    return loginScreen();
+  }
   if (PRIVATE[name]) return session ? PRIVATE[name](p) : loginScreen();
   if (PUBLIC[name]) {
     // Üye zaten giriş yaptıysa giriş/kayıt ekranlarını atla (misafir kayıt olabilir)
@@ -62,6 +67,17 @@ async function render() {
     return PUBLIC[name](p);
   }
   go('menu');
+}
+
+// Pasif yapılmış hesap açık kalan oturumla da kullanılamasın (her oturum için bir kez bakılır)
+let checkedFor = null;
+async function isDisabled(session) {
+  if (session.user?.is_anonymous || checkedFor === session.user?.id) return false;
+  const { data, error } = await sb.from('profiles').select('disabled_at').eq('id', session.user.id).maybeSingle();
+  if (error) return false;
+  if (data?.disabled_at) return true;
+  checkedFor = session.user.id;
+  return false;
 }
 
 // ---------------------------------------------------------------- ana menü
