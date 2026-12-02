@@ -193,6 +193,8 @@ export function chips(options, value, { multi = false, onChange } = {}) {
 
 // Açılır kutu ile çoklu seçim (uzun listeler için): arama, tümünü temizle, dışarı tıklayınca kapanır
 export function multiSelect(options, value, { all = 'Tümü', unit = 'seçim', onChange } = {}) {
+  const coll = new Intl.Collator('tr', { numeric: true, sensitivity: 'base' });
+  options = [...options].sort((x, y) => coll.compare(x[1], y[1])); // "Grup 2" "Grup 10"dan önce gelsin
   const val = new Set(value || []);
   const label = h('span', { class: 'ms-label' });
   const btn = h('button', { type: 'button', class: 'ms-btn', 'aria-haspopup': 'listbox', 'aria-expanded': 'false' },
