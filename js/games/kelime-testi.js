@@ -5,7 +5,7 @@ import { getProfile } from '../sb.js';
 import { speak, speakBtn, speechSettings, stopSpeaking } from '../speech.js';
 import {
   setupScreen, buildQuestion, questionView, resultView, recordAnswer,
-  startSession, endSession, useGuestPlay, fmtTime, gameTop, wordDetails, TYPES,
+  startSession, endSession, useGuestPlay, fmtTime, gameTop, wordDetails, TYPES, autosave, deleteSave, loadResume, byIds,
 } from '../game.js';
 
 const MIN_ASK = 3;
@@ -20,14 +20,26 @@ const GAME = {
   countLabel: 'Kelime sayısı',
 };
 
-export async function kelimeTestiScreen() {
+export async function kelimeTestiScreen(p) {
   const me = await getProfile();
   if (!me) return go('giris');
+  if (p?.resume) {
+    const r = await loadResume(me, GAME.id, () => kelimeTestiScreen());
+    if (!r) return;
+    const { st, data } = r;
+    if (st.phase === 'cards') {
+      const words = byIds(data.words, st.ids);
+      return cardPhase(st.cfg, words, () => test(st.cfg, words, data, me), me, Math.min(st.i, words.length - 1));
+    }
+    const m = new Map(data.words.map((w) => [w.id, w]));
+    const rows = st.ids.map((id, k) => ({ w: m.get(id), ...st.st[k] })).filter((x) => x.w);
+    return test(st.cfg, rows.map((x) => x.w), data, me, { ...st, rows });
+  }
   setupScreen({ ...GAME, onStart: (cfg, words, data) => start(cfg, words, data, me) }, me);
 }
 
 function start(cfg, words, data, me) {
-  if (cfg.cards) cardPhase(cfg, words, () => test(cfg, words, data, me));
+  if (cfg.cards) cardPhase(cfg, words, () => test(cfg, words, data, me), me);
   else test(cfg, words, data, me);
 }
 
@@ -41,10 +53,11 @@ function frontOf(w, type) {
   }
 }
 
-function cardPhase(cfg, words, onDone) {
-  let i = 0;
+function cardPhase(cfg, words, onDone, me, from = 0) {
+  let i = from;
   const show = () => {
     const w = words[i];
+    autosave(me, GAME, `Kart ${i + 1} / ${words.length}`, { phase: 'cards', cfg, ids: words.map((x) => x.id), i });
     const front = frontOf(w, cfg.type);
     const back = h('div', { class: 'card-back', hidden: true }, wordDetails(w));
     const hint = h('div', { class: 'card-hint' }, 'Karşılığını görmek için dokun');
@@ -77,12 +90,16 @@ function cardPhase(cfg, words, onDone) {
 }
 
 // ---------------------------------------------------------------- test
-async function test(cfg, words, data, me) {
+async function test(cfg, words, data, me, rs = null) {
   const session = await startSession(me, GAME.id);
-  const t0 = Date.now();
+  const t0 = Date.now() - (rs?.elapsed || 0);
   const th = (cfg.threshold || 0) / 100;
-  const st = words.map((w) => ({ w, asked: 0, correct: 0 }));
-  let last = null, qNo = 0, totalCorrect = 0;
+  const st = rs?.rows.map((x) => ({ w: x.w, asked: x.asked, correct: x.correct })) || words.map((w) => ({ w, asked: 0, correct: 0 }));
+  let last = null, qNo = rs?.qNo || 0, totalCorrect = rs?.totalCorrect || 0;
+  const save = () => autosave(me, GAME, `Soru ${qNo} · ${st.filter((x) => isDone(x)).length} / ${st.length} kelime tamam`, {
+    phase: 'test', cfg, ids: st.map((x) => x.w.id), st: st.map((x) => ({ asked: x.asked, correct: x.correct })),
+    qNo, totalCorrect, elapsed: Date.now() - t0,
+  });
 
   const ratio = (s) => (s.asked ? s.correct / s.asked : 0);
   const isDone = (s) => s.asked >= MAX_ASK || (s.asked >= MIN_ASK && (!th || ratio(s) >= th));
@@ -90,6 +107,7 @@ async function test(cfg, words, data, me) {
 
   const finish = () => {
     endSession(session);
+    deleteSave(me, GAME.id);
     const hard = st.filter(struggled);
     const total = st.reduce((a, s) => a + s.asked, 0);
     const pct = total ? Math.round((totalCorrect / total) * 100) : 0;
@@ -138,6 +156,7 @@ async function test(cfg, words, data, me) {
       onAnswer: (ok) => {
         s.asked++; if (ok) { s.correct++; totalCorrect++; }
         recordAnswer(me, s.w.id, GAME.id, ok);
+        save();
       },
       onNext: next,
       onQuit: () => { endSession(session); go('menu'); },
