@@ -5,6 +5,7 @@ import { h, mount } from '../ui.js';
 import { go } from '../app.js';
 import { stopSpeaking } from '../speech.js';
 import { resultView, startSession, endSession, fmtTime, confirmQuit, key, useGuestPlay } from '../game.js';
+import { setFeedbackContext } from '../feedback.js';
 
 export const isLetter = (ch) => /[a-z]/i.test(ch);
 export const letterCount = (s) => [...s].filter(isLetter).length;
@@ -31,7 +32,7 @@ export async function runTyping(game, cfg, words, data, me) {
     for (let k = results.length; k < words.length; k++) results.push({ word: words[k], status: 'bos' });
     const n = (s) => results.filter((r) => r.status === s).length;
     const wrong = results.filter((r) => r.status === 'yanlis' || r.status === 'pas');
-    const pct = Math.round((n('dogru') / words.length) * 100);
+    const pct = Math.round((n('dogru') / Math.max(1, words.length - n('atlandi'))) * 100); // hata bildirilenler sayılmaz
     resultView({
       title: game.title,
       stats: {
@@ -137,6 +138,7 @@ export async function runTyping(game, cfg, words, data, me) {
       setTimeout(next, 1800);
     });
 
+    setFeedbackContext({ word: w, el: boxes, onSent: () => { if (done || over) return; done = true; results.push({ word: w, status: 'atlandi' }); next(); } });
     mount(
       h('div', { class: 'game-top' },
         h('button', { class: 'btn ghost small', type: 'button', onclick: async () => {
