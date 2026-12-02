@@ -4,7 +4,7 @@
 import { h, mount } from '../ui.js';
 import { go } from '../app.js';
 import { stopSpeaking } from '../speech.js';
-import { resultView, startSession, endSession, fmtTime, confirmQuit, key, useGuestPlay } from '../game.js';
+import { resultView, startSession, endSession, fmtTime, confirmQuit, key, useGuestPlay, autosave, deleteSave, loadResume, byIds } from '../game.js';
 import { setFeedbackContext } from '../feedback.js';
 
 export const isLetter = (ch) => /[a-z]/i.test(ch);
@@ -16,19 +16,24 @@ const MAX_PASS = 3;
  * game: { id, title, initialReveal(text) → Set<indeks>, prompt(word, ctx) → element, onShow?(word),
  *         accepts?(typed, word, data) → bool  (alternatif doğru cevaplar), restart() }
  */
-export async function runTyping(game, cfg, words, data, me) {
+export async function runTyping(game, cfg, words, data, me, rs = null) {
   const session = await startSession(me, game.id);
-  const t0 = Date.now();
-  let hintsLeft = words.length;
-  let passesLeft = MAX_PASS;
-  const results = []; // { word, status: 'dogru' | 'yanlis' | 'pas' | 'bos' }
-  let i = 0, over = false;
+  const t0 = Date.now() - (rs?.elapsed || 0);
+  let hintsLeft = rs?.hintsLeft ?? words.length;
+  let passesLeft = rs?.passesLeft ?? MAX_PASS;
+  const results = rs?.results || []; // { word, status: 'dogru' | 'yanlis' | 'pas' | 'bos' }
+  let i = results.length, over = false;
+  const save = () => autosave(me, game, `Kelime ${results.length} / ${words.length} · ${results.filter((r) => r.status === 'dogru').length} doğru`, {
+    cfg, ids: words.map((w) => w.id), hintsLeft, passesLeft, elapsed: Date.now() - t0,
+    results: results.map((r) => ({ id: r.word.id, status: r.status, note: r.note || null })),
+  });
 
   const finish = () => {
     if (over) return;
     over = true;
     stopSpeaking();
     endSession(session);
+    deleteSave(me, game.id);
     for (let k = results.length; k < words.length; k++) results.push({ word: words[k], status: 'bos' });
     const n = (s) => results.filter((r) => r.status === s).length;
     const wrong = results.filter((r) => r.status === 'yanlis' || r.status === 'pas');
@@ -92,6 +97,7 @@ export async function runTyping(game, cfg, words, data, me) {
         done = true;
         const clean = attempts === 0 && !usedHint;
         results.push({ word: w, status: clean ? 'dogru' : 'yanlis', note: usedHint ? 'İpucu' : attempts ? `${attempts} yanlış deneme` : null });
+        save();
         input.disabled = true; input.classList.add('right');
         msg.textContent = typed === norm(text) ? 'Doğru! 🎉' : `Kabul edildi! Aradığımız kelime: ${text}`;
         msg.className = 'type-msg ok';
@@ -131,6 +137,7 @@ export async function runTyping(game, cfg, words, data, me) {
       }
       passesLeft--; done = true;
       results.push({ word: w, status: 'pas' });
+      save();
       input.disabled = true;
       msg.textContent = `Cevap: ${text}`;
       msg.className = 'type-msg';
@@ -138,7 +145,7 @@ export async function runTyping(game, cfg, words, data, me) {
       setTimeout(next, 1800);
     });
 
-    setFeedbackContext({ word: w, el: boxes, onSent: () => { if (done || over) return; done = true; results.push({ word: w, status: 'atlandi' }); next(); } });
+    setFeedbackContext({ word: w, el: boxes, onSent: () => { if (done || over) return; done = true; results.push({ word: w, status: 'atlandi' }); save(); next(); } });
     mount(
       h('div', { class: 'game-top' },
         h('button', { class: 'btn ghost small', type: 'button', onclick: async () => {
@@ -167,3 +174,15 @@ export function fitsPattern(typed, text, revealed) {
   return b.every((ch, idx) => (!isLetter(ch) ? a[idx] === ch : !revealed.has(idx) || a[idx] === ch));
 }
 export { key };
+
+// Kayıttan devam: kayip-harfler ve dinle-yaz ekranları kullanır
+export async function resumeTyping(game, me, fallback) {
+  const r = await loadResume(me, game.id, fallback);
+  if (!r) return;
+  const m = new Map(r.data.words.map((w) => [w.id, w]));
+  const results = r.st.results.filter((x) => m.has(x.id)).map((x) => ({ word: m.get(x.id), status: x.status, note: x.note }));
+  const done = new Set(r.st.results.map((x) => x.id));
+  // Cevaplananlar önce, kalanlar sonra (sıra korunur)
+  const words = [...results.map((x) => x.word), ...byIds(r.data.words, r.st.ids.filter((id) => !done.has(id)))];
+  return runTyping(game, r.st.cfg, words, r.data, me, { ...r.st, results });
+}
