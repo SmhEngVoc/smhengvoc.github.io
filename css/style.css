@@ -589,6 +589,45 @@ code { background: #ecebf7; padding: 1px 6px; border-radius: 6px; font-size: .95
 .user-actions { display: flex; gap: 6px; align-items: center; }
 .btn.danger-text { color: var(--bad); }
 
+/* ---------------------------------------------------------------- Birlikte Oyna */
+.room-join .join-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.code-input, .nick-input { padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 12px; font: inherit; font-size: 16px; background: #fff; color: inherit; min-width: 0; }
+.code-input { width: 150px; box-sizing: border-box; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; text-align: center; }
+.join-row .nick-input { flex: 1 1 140px; }
+.join-row .btn { width: auto; flex: 0 0 auto; }
+.setup .nick-input { width: 100%; box-sizing: border-box; }
+.lobby { text-align: center; display: grid; gap: 8px; justify-items: center; }
+.room-code { font-size: 44px; font-weight: 900; letter-spacing: 8px; color: var(--brand); line-height: 1.1; }
+.room-info { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
+.players { display: grid; gap: 4px; margin-bottom: 16px; }
+.player { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.avatar { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: #eceefe; color: var(--brand); flex-shrink: 0; }
+.count-wrap { text-align: center; padding: 60px 0; }
+.countdown { font-size: 96px; font-weight: 900; color: var(--brand); line-height: 1; margin: 10px 0; }
+.room-kind { display: inline-block; font-size: 12px; font-weight: 700; color: var(--muted); background: #f3f2ee; border-radius: 999px; padding: 3px 10px; margin-bottom: 8px; }
+.tbar { height: 8px; border-radius: 999px; background: #f3f2ee; overflow: hidden; margin: 4px 0 14px; }
+.tbar-in { height: 100%; background: var(--brand); border-radius: 999px; transition: width .1s linear; }
+.tbar-in.urgent { background: var(--bad); }
+.option.picked, .tf-btn.picked { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(80, 84, 200, .2); }
+.room-status { text-align: center; margin-top: 14px; min-height: 24px; font-size: 16px; }
+.room-status.ok { color: var(--ok); }
+.room-status.bad { color: var(--bad); }
+.type-input.right { border-color: var(--ok); }
+.type-input.wrong { border-color: var(--bad); }
+.reveal { text-align: center; }
+.reveal-answer { font-size: 24px; font-weight: 800; margin: 4px 0 10px; overflow-wrap: anywhere; }
+.reveal-me { font-weight: 700; font-size: 17px; margin-bottom: 6px; }
+.reveal-me.ok { color: var(--ok); }
+.reveal-me.bad { color: var(--bad); }
+.scoreboard { display: grid; gap: 2px; margin-top: 12px; }
+.score-row { display: flex; align-items: center; gap: 10px; padding: 8px 6px; border-radius: 10px; }
+.score-row.me { background: #eceefe; }
+.score-row .rank { width: 24px; text-align: center; font-weight: 800; color: var(--muted); }
+.score-row .score { min-width: 40px; text-align: right; font-size: 17px; }
+.podium-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; margin-top: 12px; }
+.podium-item { display: grid; gap: 2px; justify-items: center; }
+.medal { font-size: 30px; }
+
 /* ---------------------------------------------------------------- Karanlık mod (açık modun renk karşılıkları) */
 :root[data-theme="dark"] { color-scheme: dark;
   --ink: #ecebf6; --ink-soft: #b7b9d4; --muted: #8f91ae; --brand: #4f53d6; --brand-2: #a9acff; --accent: #ffc53d;
@@ -781,6 +820,24 @@ code { background: #ecebf7; padding: 1px 6px; border-radius: 6px; font-size: .95
 :root[data-theme="dark"] .user-row { border-bottom: 1px solid var(--line); }
 :root[data-theme="dark"] .user-row:last-child { border-bottom: 0; }
 :root[data-theme="dark"] .btn.danger-text { color: var(--bad); }
+:root[data-theme="dark"] .code-input, :root[data-theme="dark"] .nick-input { border: 1.5px solid var(--line); border-radius: 12px; background: #1c1d3a; color: inherit; }
+:root[data-theme="dark"] .room-code { color: var(--brand-2); }
+:root[data-theme="dark"] .avatar { border-radius: 50%; background: #2a2c5c; color: var(--brand-2); }
+:root[data-theme="dark"] .countdown { color: var(--brand-2); }
+:root[data-theme="dark"] .room-kind { color: var(--muted); background: #26284a; border-radius: 999px; }
+:root[data-theme="dark"] .tbar { border-radius: 999px; background: #26284a; }
+:root[data-theme="dark"] .tbar-in { background: var(--brand); border-radius: 999px; }
+:root[data-theme="dark"] .tbar-in.urgent { background: var(--bad); }
+:root[data-theme="dark"] .option.picked, :root[data-theme="dark"] .tf-btn.picked { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(80, 84, 200, .2); }
+:root[data-theme="dark"] .room-status.ok { color: var(--ok); }
+:root[data-theme="dark"] .room-status.bad { color: var(--bad); }
+:root[data-theme="dark"] .type-input.right { border-color: var(--ok); }
+:root[data-theme="dark"] .type-input.wrong { border-color: var(--bad); }
+:root[data-theme="dark"] .reveal-me.ok { color: var(--ok); }
+:root[data-theme="dark"] .reveal-me.bad { color: var(--bad); }
+:root[data-theme="dark"] .score-row { border-radius: 10px; }
+:root[data-theme="dark"] .score-row.me { background: #2a2c5c; }
+:root[data-theme="dark"] .score-row .rank { color: var(--muted); }
 :root[data-theme="dark"] .logo-mark { box-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
 :root[data-theme="dark"] #toast { background: #34366a; }
 .theme-btn { min-width: 44px; }
