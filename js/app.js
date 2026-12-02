@@ -33,6 +33,7 @@ const PRIVATE = {
   'kayip-harfler': async () => (await import('./games/kayip-harfler.js')).kayipHarflerScreen(),
   'dinle-yaz': async () => (await import('./games/dinle-yaz.js')).dinleYazScreen(),
   cumle: async () => (await import('./games/cumle.js')).cumleScreen(),
+  ilerleme: async () => (await import('./progress.js')).progressScreen(),
   'gunun-tekrari': async () => (await import('./games/gunun-tekrari.js')).gununTekrariScreen(),
 };
 let params = {};
@@ -98,7 +99,7 @@ async function menuScreen() {
       h('button', { class: 'btn small', type: 'button', onclick: () => go('kayit') }, 'Üye ol')),
     h('div', { class: 'games' }, games),
     h('div', { class: 'menu-actions' },
-      !me.isGuest && h('button', { class: 'btn secondary', type: 'button', onclick: () => toast('İlerleme ekranı yakında geliyor.') }, '📈 İlerlemem'),
+      !me.isGuest && h('button', { class: 'btn secondary', type: 'button', onclick: () => go('ilerleme') }, '📈 İlerlemem'),
       me.isAdmin && h('button', { class: 'btn', type: 'button', onclick: () => go('admin') }, '🛠️ Admin paneli')),
   );
 }
