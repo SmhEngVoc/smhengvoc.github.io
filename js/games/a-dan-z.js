@@ -4,7 +4,7 @@ import { go } from '../app.js';
 import { getProfile } from '../sb.js';
 import {
   setupScreen, questionView, resultView, recordAnswer, startSession, endSession,
-  fmtTime, shuffle, key, conflicts, useGuestPlay,
+  fmtTime, shuffle, key, conflicts, useGuestPlay, autosave, deleteSave, loadResume, byIds,
 } from '../game.js';
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
@@ -21,9 +21,14 @@ const GAME = {
   extra: (w) => /^[a-z]/i.test(w.en.trim()),
 };
 
-export async function aDanZScreen() {
+export async function aDanZScreen(p) {
   const me = await getProfile();
   if (!me) return go('giris');
+  if (p?.resume) {
+    const r = await loadResume(me, GAME.id, () => aDanZScreen());
+    if (!r) return;
+    return play(r.st.cfg, byIds(r.data.words, r.st.ids), r.data, me, { ...r.st, wrong: byIds(r.data.words, r.st.wrongIds) });
+  }
   setupScreen({ ...GAME, onStart: (cfg, words, data) => play(cfg, words, data, me) }, me);
 }
 
@@ -61,15 +66,19 @@ function buildLetterQuestion(letter, cfg, pool, all) {
   return null; // harf atlanır
 }
 
-async function play(cfg, pool, data, me) {
+async function play(cfg, pool, data, me, rs = null) {
   const session = await startSession(me, GAME.id);
-  const t0 = Date.now();
-  const result = {}; // harf → 'ok' | 'bad' | 'skip'
-  const wrong = [];
-  let li = 0, asked = 0;
+  const t0 = Date.now() - (rs?.elapsed || 0);
+  const result = { ...(rs?.result || {}) }; // harf → 'ok' | 'bad' | 'skip'
+  const wrong = (rs?.wrong || []).map((w) => ({ word: w }));
+  let li = rs?.li || 0, asked = rs?.asked || 0;
+  const save = () => autosave(me, GAME, `Harf ${LETTERS[li - 1] || 'A'} · ${Object.values(result).filter((v) => v === 'ok').length} doğru`, {
+    cfg, ids: pool.map((w) => w.id), li, asked, result, wrongIds: wrong.map((q) => q.word.id), elapsed: Date.now() - t0,
+  });
 
   const finish = () => {
     endSession(session);
+    deleteSave(me, GAME.id);
     const ok = Object.values(result).filter((v) => v === 'ok').length;
     const bad = Object.values(result).filter((v) => v === 'bad').length;
     const skip = Object.values(result).filter((v) => v === 'skip').length;
@@ -109,6 +118,7 @@ async function play(cfg, pool, data, me) {
           result[letter] = ok ? 'ok' : 'bad';
           if (!ok) wrong.push(q);
           recordAnswer(me, q.word.id, GAME.id, ok);
+          save();
         },
         onNext: next,
         onQuit: () => { endSession(session); go('menu'); },
