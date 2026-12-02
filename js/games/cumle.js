@@ -90,7 +90,7 @@ export function buildSentenceQuestion(s, tur, nOptions, pool, rnd = Math.random)
 }
 
 // Boşluklu cümle (görsel + sesli okuma metni)
-function sentenceParts(s, blanks, fill) {
+export function sentenceParts(s, blanks, fill) {
   const nodes = [];
   let speakText = '', at = 0;
   blanks.forEach((b, i) => {
