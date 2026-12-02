@@ -505,3 +505,19 @@ code { background: #ecebf7; padding: 1px 6px; border-radius: 6px; font-size: .95
 .band-name { flex: 1; font-size: 14px; }
 .band-n { font-size: 16px; }
 .privacy { text-align: center; font-size: 13px; color: var(--ink-soft); margin: 26px 0 10px; }
+
+/* ---------------------------------------------------------------- Açılır çoklu seçim */
+.ms { position: relative; }
+.ms-btn { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border: 1.5px solid #e2e0da; border-radius: 12px; background: #fff; font: inherit; font-size: 15px; color: inherit; cursor: pointer; text-align: left; }
+.ms.has .ms-btn { border-color: var(--brand); color: var(--brand); font-weight: 600; }
+.ms-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-caret { color: var(--ink-soft); }
+.ms-panel { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 6px); background: #fff; border: 1px solid #e2e0da; border-radius: 12px; box-shadow: 0 10px 30px rgba(20, 20, 40, .14); padding: 8px; }
+.ms-search { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #e2e0da; border-radius: 8px; font: inherit; margin-bottom: 6px; }
+.ms-list { max-height: 260px; overflow-y: auto; }
+.ms-opt { display: flex; align-items: center; gap: 10px; padding: 8px 8px; border-radius: 8px; cursor: pointer; font-size: 15px; }
+.ms-opt:hover { background: #f6f5f1; }
+.ms-opt.on { background: #eceefe; }
+.ms-opt input { width: 18px; height: 18px; accent-color: var(--brand); margin: 0; }
+.ms-empty { padding: 10px; text-align: center; }
+.ms-foot { display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid #eeece6; margin-top: 6px; padding-top: 8px; }
