@@ -89,9 +89,23 @@ async function menuScreen() {
       h('p', {}, g.desc));
   });
 
+  // Tema düğmesi: Otomatik → Açık → Koyu
+  const THEMES = { auto: ['🌓', 'Tema: cihaza göre'], light: ['☀️', 'Tema: açık'], dark: ['🌙', 'Tema: koyu'] };
+  const themeBtn = h('button', { class: 'btn ghost small theme-btn', type: 'button' });
+  const drawTheme = () => {
+    const [ico, label] = THEMES[window.mmeTheme?.get() || 'auto'];
+    themeBtn.textContent = ico; themeBtn.title = label; themeBtn.setAttribute('aria-label', label + ' (değiştirmek için dokun)');
+  };
+  themeBtn.addEventListener('click', () => {
+    const order = ['auto', 'light', 'dark'];
+    const next = order[(order.indexOf(window.mmeTheme?.get() || 'auto') + 1) % 3];
+    window.mmeTheme?.set(next); drawTheme(); toast(THEMES[next][1]);
+  });
+  drawTheme();
+
   const name = me.email ? me.email.split('@')[0] : '';
   mount(
-    h('div', { class: 'topbar' }, brand(), h('div', { class: 'who' }, badge, logout)),
+    h('div', { class: 'topbar' }, brand(), h('div', { class: 'who' }, badge, themeBtn, logout)),
     h('h2', { class: 'hello' }, me.isGuest ? 'Hoş geldin!' : `Merhaba ${name}!`),
     h('p', { class: 'muted' }, 'Bugün hangi oyunu oynamak istersin?'),
     me.isGuest && h('div', { class: 'guest-banner' },
