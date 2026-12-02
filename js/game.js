@@ -192,6 +192,30 @@ export function chips(options, value, { multi = false, onChange } = {}) {
   return wrap;
 }
 
+// Hazır sayılar + en sonda elle sayı girilebilen kutu
+const COUNTS = [5, 10, 15, 20, 25, 30, 40, 50];
+const COUNT_MAX = 500;
+function countPicker(counts, value, onChange) {
+  const input = h('input', {
+    type: 'number', class: 'count-input', min: 1, max: COUNT_MAX, step: 1, inputmode: 'numeric',
+    placeholder: 'Diğer', 'aria-label': 'Soru sayısını elle gir',
+  });
+  const c = chips(counts.map((n) => [n, String(n)]), value, { onChange: (v) => { input.value = ''; onChange(v); } });
+  if (!counts.includes(value)) input.value = value;
+  input.addEventListener('input', () => {
+    const n = Math.round(Number(input.value));
+    if (!input.value || !(n >= 1)) return;
+    const v = Math.min(n, COUNT_MAX);
+    c.set(v); onChange(v);
+  });
+  input.addEventListener('change', () => {
+    const n = Math.round(Number(input.value));
+    if (!input.value || !(n >= 1)) { input.value = ''; if (!counts.includes(c.get())) { c.set(10); onChange(10); } return; }
+    if (n > COUNT_MAX) { input.value = COUNT_MAX; toast(`En fazla ${COUNT_MAX} soru seçilebilir.`); }
+  });
+  return h('div', { class: 'chips count-pick' }, c, input);
+}
+
 // Açılır kutu ile çoklu seçim (uzun listeler için): arama, tümünü temizle, dışarı tıklayınca kapanır
 export function multiSelect(options, value, { all = 'Tümü', unit = 'seçim', onChange } = {}) {
   const coll = new Intl.Collator('tr', { numeric: true, sensitivity: 'base' });
@@ -336,7 +360,7 @@ export async function setupScreen(game, me) {
       onChange: (v) => { cfg.age = v; if (cardsChips) { cfg.cards = v === 'yeni'; cardsChips.set(cfg.cards); } refresh(); },
     }), 'Yeni: sana hiç sorulmamış · Eski: daha önce sorulmuş'));
   if (f.includes('count'))
-    rows.push(section(game.countLabel || 'Soru sayısı', chips((game.counts || [5, 10, 15, 20, 30]).map((n) => [n, String(n)]), cfg.count, { onChange: bind('count') })));
+    rows.push(section(game.countLabel || 'Soru sayısı', countPicker(game.counts || COUNTS, cfg.count, bind('count'))));
   if (f.includes('choices'))
     rows.push(section('Şık sayısı', chips([3, 4, 5, 6].map((n) => [n, String(n)]), cfg.choices, { onChange: bind('choices') })));
   if (f.includes('threshold'))
