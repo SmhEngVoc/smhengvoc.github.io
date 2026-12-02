@@ -3,6 +3,7 @@ import { sb, authState, onAuth, getProfile } from './sb.js';
 import { h, mount, brand, toast } from './ui.js';
 import { loginScreen, signupScreen, verifyScreen, forgotScreen, newPasswordScreen } from './auth.js';
 import { feedbackFab, showFab, setFeedbackContext } from './feedback.js';
+import { listSaves, deleteSave, ago } from './saves.js';
 
 export const GAMES = [
   { id: 'kelime-testi',   ico: '📝', name: 'Kelime Testi',        desc: 'Kartlarla çalış, eşiğe ulaşana kadar test et.', ready: true },
@@ -27,18 +28,18 @@ const PRIVATE = {
   // Admin paneli sadece açılınca yüklenir; oyuncular bu kodu hiç indirmez
   admin: async (p) => (await import('./admin.js')).adminScreen(p),
   // Oyunlar da açıldıklarında yüklenir
-  'hizli-test': async () => (await import('./games/hizli-test.js')).hizliTestScreen(),
-  'kelime-testi': async () => (await import('./games/kelime-testi.js')).kelimeTestiScreen(),
-  'bil-bitir': async () => (await import('./games/bil-bitir.js')).bilBitirScreen(),
-  'zamana-karsi': async () => (await import('./games/zamana-karsi.js')).zamanaKarsiScreen(),
-  'a-dan-z': async () => (await import('./games/a-dan-z.js')).aDanZScreen(),
-  'dogru-yanlis': async () => (await import('./games/dogru-yanlis.js')).dogruYanlisScreen(),
-  'kayip-harfler': async () => (await import('./games/kayip-harfler.js')).kayipHarflerScreen(),
-  'dinle-yaz': async () => (await import('./games/dinle-yaz.js')).dinleYazScreen(),
-  cumle: async () => (await import('./games/cumle.js')).cumleScreen(),
+  'hizli-test': async (p) => (await import('./games/hizli-test.js')).hizliTestScreen(p),
+  'kelime-testi': async (p) => (await import('./games/kelime-testi.js')).kelimeTestiScreen(p),
+  'bil-bitir': async (p) => (await import('./games/bil-bitir.js')).bilBitirScreen(p),
+  'zamana-karsi': async (p) => (await import('./games/zamana-karsi.js')).zamanaKarsiScreen(p),
+  'a-dan-z': async (p) => (await import('./games/a-dan-z.js')).aDanZScreen(p),
+  'dogru-yanlis': async (p) => (await import('./games/dogru-yanlis.js')).dogruYanlisScreen(p),
+  'kayip-harfler': async (p) => (await import('./games/kayip-harfler.js')).kayipHarflerScreen(p),
+  'dinle-yaz': async (p) => (await import('./games/dinle-yaz.js')).dinleYazScreen(p),
+  cumle: async (p) => (await import('./games/cumle.js')).cumleScreen(p),
   ilerleme: async () => (await import('./progress.js')).progressScreen(),
-  'gunun-tekrari': async () => (await import('./games/gunun-tekrari.js')).gununTekrariScreen(),
-  bulmaca: async () => (await import('./games/bulmaca.js')).bulmacaScreen(),
+  'gunun-tekrari': async (p) => (await import('./games/gunun-tekrari.js')).gununTekrariScreen(p),
+  bulmaca: async (p) => (await import('./games/bulmaca.js')).bulmacaScreen(p),
   oda: async () => (await import('./room.js')).odaScreen(),
 };
 let params = {};
@@ -139,6 +140,31 @@ async function menuScreen() {
   });
   drawTheme();
 
+  // Yarım kalan oyunlar
+  const savedBox = h('div');
+  const icons = Object.fromEntries(GAMES.map((g) => [g.id, g.ico]));
+  const drawSaved = async () => {
+    const list = await listSaves(me);
+    if (!list.length) return savedBox.replaceChildren();
+    savedBox.replaceChildren(h('div', { class: 'card saved' },
+      h('h3', {}, '⏸ Yarım kalanlar'),
+      list.map((sv) => h('div', { class: 'saved-row' },
+        h('span', { class: 'saved-ico', 'aria-hidden': 'true' }, icons[sv.route] || '🎮'),
+        h('div', { class: 'grow' }, h('b', {}, sv.title),
+          h('div', { class: 'muted small' }, [sv.summary, ago(sv.updated_at)].filter(Boolean).join(' · '))),
+        h('button', { class: 'btn small', type: 'button', onclick: () => go(sv.route, { resume: true }) }, 'Devam et'),
+        h('button', {
+          class: 'btn ghost small', type: 'button', title: 'Sil', 'aria-label': `${sv.title} kaydını sil`,
+          onclick: async () => {
+            if (!(await confirmDelete(sv.title))) return;
+            await deleteSave(me, sv.game);
+            toast('Yarım kalan oyun silindi.');
+            drawSaved();
+          },
+        }, '🗑')))));
+  };
+  drawSaved();
+
   const name = me.email ? me.email.split('@')[0] : '';
   mount(
     h('div', { class: 'topbar' }, brand(), h('div', { class: 'who' }, badge, themeBtn, logout)),
@@ -147,11 +173,25 @@ async function menuScreen() {
     me.isGuest && h('div', { class: 'guest-banner' },
       h('span', {}, 'Misafir olarak oynuyorsun. Üye olursan ilerlemen kaydedilir.'),
       h('button', { class: 'btn small', type: 'button', onclick: () => go('kayit') }, 'Üye ol')),
+    savedBox,
     h('div', { class: 'games' }, games),
     h('div', { class: 'menu-actions' },
       !me.isGuest && h('button', { class: 'btn secondary', type: 'button', onclick: () => go('ilerleme') }, '📈 İlerlemem'),
       me.isAdmin && h('button', { class: 'btn', type: 'button', onclick: () => go('admin') }, '🛠️ Admin paneli')),
   );
+}
+
+function confirmDelete(title) {
+  return new Promise((resolve) => {
+    const close = (v) => { bg.remove(); resolve(v); };
+    const bg = h('div', { class: 'modal-bg', onclick: (e) => e.target === bg && close(false) },
+      h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' },
+        h('p', {}, `Yarım kalan "${title}" oyunu silinsin mi? Bu oyuna bir daha devam edemezsin.`),
+        h('div', { class: 'modal-actions' },
+          h('button', { class: 'btn secondary small', type: 'button', onclick: () => close(false) }, 'Vazgeç'),
+          h('button', { class: 'btn danger small', type: 'button', onclick: () => close(true) }, 'Sil'))));
+    document.body.append(bg);
+  });
 }
 
 // ---------------------------------------------------------------- başlatma
