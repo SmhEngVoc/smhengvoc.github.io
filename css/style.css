@@ -645,7 +645,19 @@ code { background: #ecebf7; padding: 1px 6px; border-radius: 6px; font-size: .95
 .cw-cell.missed { background: #fdeceb; border-color: var(--bad); }
 .cw-ch { font-weight: 800; font-size: clamp(12px, calc(70vw / var(--cols, 10)), 20px); text-transform: uppercase; }
 .cw-num { position: absolute; top: 1px; left: 2px; font-size: 8px; font-weight: 700; color: var(--muted); line-height: 1; }
-.cw-input { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; }
+.cw-clue { position: sticky; top: 0; z-index: 3; box-shadow: 0 2px 8px rgba(20, 20, 60, .08); }
+/* Ekran klavyesi: dokunmatik cihazlarda altta sabit, bilgisayarda gizli */
+.cw-kb { display: none; }
+@media (pointer: coarse) {
+  .cw-kb { display: grid; gap: 6px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 8px 4px calc(8px + env(safe-area-inset-bottom)); background: #ecebf7; border-top: 1px solid var(--line); user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+  body.cw-on #app { padding-bottom: 230px; }
+  body.cw-on .fb-fab { display: none; }
+}
+.cw-kb-row { display: flex; justify-content: center; gap: 4px; }
+.cw-key { flex: 1 1 0; max-width: 42px; height: 44px; border: 0; border-radius: 8px; background: #fff; color: inherit; font: inherit; font-size: 18px; font-weight: 700; box-shadow: 0 1px 0 rgba(0, 0, 0, .15); cursor: pointer; padding: 0; }
+.cw-key:active { background: #d9d7f1; }
+.cw-key.wide { max-width: 64px; flex-grow: 1.6; font-size: 20px; }
+.cw-key.wide2 { max-width: 130px; flex-grow: 3; font-size: 14px; }
 .cw-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 14px; }
 .cw-clues { display: grid; gap: 12px; }
 @media (min-width: 560px) { .cw-clues { grid-template-columns: 1fr 1fr; } }
@@ -663,6 +675,17 @@ code { background: #ecebf7; padding: 1px 6px; border-radius: 6px; font-size: .95
 .saved-ico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 18px; background: #f0effa; flex-shrink: 0; }
 .saved-row .btn.small { padding: 8px 12px; }
 .resume-banner { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 12px; border-radius: 12px; background: #fff4d6; border: 1px solid #ffe3a3; }
+
+/* ---------------------------------------------------------------- Oda: oyun sonu cevaplar */
+.room-review { margin-top: 12px; }
+.room-review h3 { margin: 0 0 8px; font-size: 16px; }
+.rv-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); }
+.rv-row:first-of-type { border-top: 0; }
+.rv-no { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; background: #fdeceb; color: #9c2b2b; flex-shrink: 0; }
+.rv-row.ok .rv-no { background: #e5f6ee; color: #146c47; }
+.rv-q { font-weight: 600; overflow-wrap: anywhere; }
+.rv-pts { min-width: 34px; text-align: right; color: var(--bad); }
+.rv-row.ok .rv-pts { color: var(--ok); }
 
 /* ---------------------------------------------------------------- Karanlık mod (açık modun renk karşılıkları) */
 :root[data-theme="dark"] { color-scheme: dark;
@@ -885,7 +908,10 @@ code { background: #ecebf7; padding: 1px 6px; border-radius: 6px; font-size: .95
 :root[data-theme="dark"] .cw-cell.bad .cw-ch { color: var(--bad); }
 :root[data-theme="dark"] .cw-cell.missed { background: #43202a; border-color: var(--bad); }
 :root[data-theme="dark"] .cw-num { color: var(--muted); }
-:root[data-theme="dark"] .cw-input { border: 0; }
+:root[data-theme="dark"] .cw-clue { box-shadow: 0 2px 8px rgba(20, 20, 60, .08); }
+@media (pointer: coarse)  { :root[data-theme="dark"] .cw-kb { background: #2a2c5c; border-top: 1px solid var(--line); } }
+:root[data-theme="dark"] .cw-key { border: 0; border-radius: 8px; background: #1c1d3a; color: inherit; box-shadow: 0 1px 0 rgba(0, 0, 0, .15); }
+:root[data-theme="dark"] .cw-key:active { background: #3b3d6b; }
 :root[data-theme="dark"] .cw-list li { border-radius: 8px; }
 :root[data-theme="dark"] .cw-list li.cur { background: #2a2c5c; }
 :root[data-theme="dark"] .cw-list li.done { color: var(--muted); }
@@ -893,6 +919,12 @@ code { background: #ecebf7; padding: 1px 6px; border-radius: 6px; font-size: .95
 :root[data-theme="dark"] .saved-row:first-of-type { border-top: 0; }
 :root[data-theme="dark"] .saved-ico { border-radius: 10px; background: #2a2c5c; }
 :root[data-theme="dark"] .resume-banner { border-radius: 12px; background: #3b3218; border: 1px solid #5c4a1c; }
+:root[data-theme="dark"] .rv-row { border-top: 1px solid var(--line); }
+:root[data-theme="dark"] .rv-row:first-of-type { border-top: 0; }
+:root[data-theme="dark"] .rv-no { border-radius: 50%; background: #43202a; color: #ffb4ae; }
+:root[data-theme="dark"] .rv-row.ok .rv-no { background: #173a2e; color: #8be3b9; }
+:root[data-theme="dark"] .rv-pts { color: var(--bad); }
+:root[data-theme="dark"] .rv-row.ok .rv-pts { color: var(--ok); }
 :root[data-theme="dark"] .logo-mark { box-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
 :root[data-theme="dark"] #toast { background: #34366a; }
 .theme-btn { min-width: 44px; }
