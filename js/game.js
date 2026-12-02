@@ -4,6 +4,8 @@ import { h, mount, toast, busy, message } from './ui.js';
 import { go } from './app.js';
 import { setFeedbackContext, gameNow } from './feedback.js';
 import { speak, speakBtn, stopSpeaking, speechSettings, saveSpeech } from './speech.js';
+import { saveGame, deleteSave, getSave, byIds, ago } from './saves.js';
+export { deleteSave, byIds };
 
 export const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 
@@ -57,6 +59,40 @@ export async function fetchAll(build) {
     if (data.length < 1000) break;
   }
   return out;
+}
+
+// ---------------------------------------------------------------- yarım kalan oyunlar
+// O anki ekranın adresi (ör. "hizli-test"); kayıttan dönerken buraya gidilir
+export const currentRoute = () => (location.hash.match(/^#\/([\w-]+)/) || [])[1] || 'menu';
+
+/** Oyunun o anki durumunu kaydeder. summary: listede görünecek kısa bilgi */
+export function autosave(me, game, summary, state) {
+  saveGame(me, { game: game.id, route: currentRoute(), title: game.title, summary, state });
+}
+
+/** Kayıtlı oyunu ve oyun verisini yükler. Kayıt yoksa fallback() çağrılır ve null döner. */
+export async function loadResume(me, gameId, fallback, loader = loadGameData) {
+  mount(h('div', { class: 'splash' }, h('div', { class: 'logo-mark' }, 'M')));
+  const sv = await getSave(me, gameId);
+  if (!sv?.state) { toast('Kayıtlı oyun bulunamadı.'); fallback(); return null; }
+  try { return { st: sv.state, data: await loader(me) }; }
+  catch (e) { mount(gameTop(sv.title), message('error', trError(e))); return null; }
+}
+
+// Ayar ekranında: bu oyunun yarım kalanı varsa devam et / sil
+export function resumeBanner(me, gameId) {
+  const box = h('div');
+  getSave(me, gameId).then((sv) => {
+    if (!sv) return;
+    box.replaceChildren(h('div', { class: 'resume-banner' },
+      h('div', { class: 'grow' }, h('b', {}, '⏸ Yarım kalan oyunun var'),
+        h('div', { class: 'muted small' }, [sv.summary, ago(sv.updated_at)].filter(Boolean).join(' · '))),
+      h('button', { class: 'btn small', type: 'button', onclick: () => go(sv.route, { resume: true }) }, 'Devam et'),
+      h('button', { class: 'btn ghost small', type: 'button', 'aria-label': 'Yarım kalan oyunu sil', onclick: async () => {
+        await deleteSave(me, gameId); box.replaceChildren(); toast('Yarım kalan oyun silindi.');
+      } }, '🗑')));
+  });
+  return box;
 }
 
 // Tüm kelimeler + kullanıcının daha önce sorulan kelimeleri (eski/yeni ayrımı için)
@@ -400,6 +436,7 @@ export async function setupScreen(game, me) {
       h('span', {}, `${review.label} · ${rv.size} kelime`),
       h('button', { class: 'btn ghost small', type: 'button', onclick: () => { clearReview(); go(review.back); } }, 'Kelimeleri değiştir')),
     guestNote,
+    !rv && resumeBanner(me, game.id),
     h('div', { class: 'card setup' }, ...rows, speechPanel()),
     info,
     startBtn,
@@ -477,7 +514,7 @@ export function questionView({ title, progress, q, onAnswer, onNext, onSkip, onQ
   if (speechSettings.auto) speak(q.speakText ?? q.prompt, q.promptLang);
 }
 
-export function confirmQuit(text = 'Oyundan çıkmak istiyor musun? Şimdiye kadar verdiğin cevaplar kaydedildi.', okLabel = 'Çık') {
+export function confirmQuit(text = 'Oyundan çıkmak istiyor musun? Oyunun kaydedildi; menüdeki "Yarım kalanlar" bölümünden devam edebilirsin.', okLabel = 'Çık') {
   return new Promise((resolve) => {
     const close = (v) => { overlay.remove(); resolve(v); };
     const overlay = h('div', { class: 'modal-bg', onclick: (e) => e.target === overlay && close(false) },
