@@ -14,6 +14,7 @@ export const GAMES = [
   { id: 'cumle',          ico: '✍️', name: 'Cümle Tamamlama',     desc: 'Boşluğa doğru kelimeyi koy.', ready: true },
   { id: 'dinle-yaz',      ico: '🎧', name: 'Dinle ve Yaz',        desc: 'Duyduğun kelimeyi yaz.', ready: true },
   { id: 'dogru-yanlis',   ico: '✅', name: 'Doğru mu Yanlış mı?', desc: 'Eşleşme doğru mu, hızlı karar ver.', ready: true },
+  { id: 'bulmaca',        ico: '🧠', name: 'Çengel Bulmaca',      desc: 'Kesişen İngilizce kelimelerle bulmacayı çöz.', ready: true },
   { id: 'gunun-tekrari',  ico: '📅', name: 'Günün Tekrarı',       desc: 'Unutmak üzere olduğun kelimeler.', memberOnly: true, wide: true, ready: true },
   { id: 'oda',            ico: '👥', name: 'Birlikte Oyna',       desc: 'Oda kur ya da koda katıl, arkadaşlarınla aynı anda yarış.', memberOnly: true, wide: true, ready: true },
 ];
@@ -37,6 +38,7 @@ const PRIVATE = {
   cumle: async () => (await import('./games/cumle.js')).cumleScreen(),
   ilerleme: async () => (await import('./progress.js')).progressScreen(),
   'gunun-tekrari': async () => (await import('./games/gunun-tekrari.js')).gununTekrariScreen(),
+  bulmaca: async () => (await import('./games/bulmaca.js')).bulmacaScreen(),
   oda: async () => (await import('./room.js')).odaScreen(),
 };
 let params = {};
