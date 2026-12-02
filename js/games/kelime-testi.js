@@ -18,7 +18,6 @@ const GAME = {
   desc: 'Önce kartlarla çalış, sonra test et. Her kelime en az 3 kez sorulur; eşik seçersen o orana ulaşana kadar devam eder.',
   fields: ['type', 'levels', 'cats', 'age', 'count', 'choices', 'threshold', 'cards'],
   countLabel: 'Kelime sayısı',
-  counts: [5, 10, 15, 20],
 };
 
 export async function kelimeTestiScreen() {
