@@ -5,7 +5,7 @@ import { getProfile } from '../sb.js';
 import { stopSpeaking } from '../speech.js';
 import {
   setupScreen, buildQuestion, questionView, resultView, recordAnswer,
-  startSession, endSession, fmtTime,
+  startSession, endSession, fmtTime, autosave, deleteSave, loadResume, byIds,
 } from '../game.js';
 import { gameNow } from '../feedback.js';
 
@@ -17,24 +17,39 @@ const GAME = {
   fields: ['duration', 'type', 'levels', 'cats', 'age', 'choices'],
 };
 
-export async function zamanaKarsiScreen() {
+export async function zamanaKarsiScreen(p) {
   const me = await getProfile();
   if (!me) return go('giris');
+  if (p?.resume) {
+    const r = await loadResume(me, GAME.id, () => zamanaKarsiScreen());
+    if (!r) return;
+    const m = new Map(r.data.words.map((w) => [w.id, w]));
+    const words = r.st.ids.map((id) => m.get(id)).filter(Boolean);
+    const pos = r.st.ids.slice(0, r.st.pos).filter((id) => m.has(id)).length;
+    return play(r.st.cfg, words, r.data, me, { ...r.st, pos, wrong: byIds(r.data.words, r.st.wrongIds) });
+  }
   setupScreen({ ...GAME, onStart: (cfg, words, data) => play(cfg, words, data, me) }, me);
 }
 
-async function play(cfg, words, data, me) {
+async function play(cfg, words, data, me, rs = null) {
   const session = await startSession(me, GAME.id);
-  const t0 = gameNow();
+  const t0 = gameNow() - (rs?.used || 0);
   const end = t0 + cfg.duration * 60 * 1000;
-  let i = 0, correct = 0, over = false;
-  const wrong = [];
+  let i = rs ? Math.min(rs.pos, words.length) : 0, correct = rs?.correct || 0, over = false;
+  const wrong = (rs?.wrong || []).map((w) => ({ word: w }));
+  const save = () => {
+    const left = Math.max(0, end - gameNow());
+    autosave(me, GAME, `${Math.ceil(left / 60000)} dk kaldı · ${correct} doğru`, {
+      cfg, ids: words.map((w) => w.id), pos: i, correct, wrongIds: wrong.map((q) => q.word.id), used: gameNow() - t0,
+    });
+  };
 
   const finish = (timeUp) => {
     if (over) return;
     over = true;
     stopSpeaking();
     endSession(session);
+    deleteSave(me, GAME.id);
     const answered = correct + wrong.length;
     resultView({
       title: GAME.title,
@@ -67,6 +82,7 @@ async function play(cfg, words, data, me) {
         if (over) return;
         if (ok) correct++; else wrong.push(q);
         recordAnswer(me, w.id, GAME.id, ok);
+        save();
       },
       onNext: next,
       onQuit: () => { over = true; endSession(session); go('menu'); },
