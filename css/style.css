@@ -465,3 +465,14 @@ code { background: #ecebf7; padding: 1px 6px; border-radius: 6px; font-size: .95
 .pool-item { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px; border-radius: 999px; background: #f3f2ee; font-size: 14px; }
 .pool-del { border: 0; background: transparent; cursor: pointer; width: 22px; height: 22px; border-radius: 50%; color: var(--ink-soft); font-size: 16px; line-height: 1; }
 .pool-del:hover { background: #fdeceb; color: var(--bad); }
+
+/* ---------------------------------------------------------------- Günün Tekrarı */
+.review-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  background: #eceefe; color: #2f3290; border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-weight: 600; }
+.review-list { padding: 6px 16px; }
+.review-item { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #eeece6; }
+.review-item:last-child { border-bottom: 0; }
+.review-meta { text-align: right; flex-shrink: 0; }
+.review-meta .small { font-size: 12px; margin-top: 4px; }
+.review-games { margin-top: 18px; }
+.review-games > h3 { font-size: 16px; margin: 0 0 10px; }
