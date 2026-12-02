@@ -1,6 +1,6 @@
 // Basit service worker: önce ağ, ağ yoksa önbellek.
 // Böylece güncellemeler hemen gelir, internet kesilince son sürüm açılır.
-const CACHE = 'mme-v14';
+const CACHE = 'mme-v15';
 const SHELL = ['./', './index.html', './css/style.css', './js/app.js', './js/auth.js',
   './js/sb.js', './js/ui.js', './js/config.js', './js/admin.js', './js/game.js', './js/speech.js',
   './js/games/hizli-test.js', './js/games/kelime-testi.js', './js/games/bil-bitir.js',
