@@ -5,7 +5,7 @@ import { getProfile } from '../sb.js';
 import { speak, speakBtn, speechSettings, stopSpeaking } from '../speech.js';
 import {
   setupScreen, buildQuestion, resultView, recordAnswer, startSession, endSession,
-  fmtTime, confirmQuit,
+  fmtTime, confirmQuit, autosave, deleteSave, loadResume, byIds,
 } from '../game.js';
 import { setFeedbackContext } from '../feedback.js';
 
@@ -17,22 +17,38 @@ const GAME = {
   fields: ['type', 'levels', 'cats', 'age', 'count'],
 };
 
-export async function dogruYanlisScreen() {
+export async function dogruYanlisScreen(p) {
   const me = await getProfile();
   if (!me) return go('giris');
+  if (p?.resume) {
+    const r = await loadResume(me, GAME.id, () => dogruYanlisScreen());
+    if (!r) return;
+    // Silinen kelimeler varsa doğru/yanlış eşleşme listesi de onlarla birlikte ayıklanır
+    const m = new Map(r.data.words.map((w) => [w.id, w]));
+    const keep = r.st.ids.map((id, k) => [m.get(id), r.st.truth[k], k]).filter(([w]) => w);
+    const pos = keep.filter(([, , k]) => k < r.st.pos).length;
+    const wrongIds = new Set(r.st.wrongIds);
+    return play(r.st.cfg, keep.map(([w]) => w), r.data, me, {
+      ...r.st, pos, truth: keep.map(([, t]) => t), wrong: keep.map(([w]) => w).filter((w) => wrongIds.has(w.id)),
+    });
+  }
   setupScreen({ ...GAME, onStart: (cfg, words, data) => play(cfg, words, data, me) }, me);
 }
 
-async function play(cfg, words, data, me) {
+async function play(cfg, words, data, me, rs = null) {
   const session = await startSession(me, GAME.id);
-  const t0 = Date.now();
-  let i = 0, correct = 0, skipped = 0;
-  const wrong = [];
+  const t0 = Date.now() - (rs?.elapsed || 0);
+  let i = rs ? Math.min(rs.pos, words.length) : 0, correct = rs?.correct || 0, skipped = rs?.skipped || 0;
+  const wrong = [...(rs?.wrong || [])];
   // Eşleşmelerin yaklaşık yarısı doğru olsun
-  const truth = words.map((_, k) => k % 2 === 0).sort(() => Math.random() - 0.5);
+  const truth = rs?.truth || words.map((_, k) => k % 2 === 0).sort(() => Math.random() - 0.5);
+  const save = () => autosave(me, GAME, `Soru ${i} / ${words.length} · ${correct} doğru`, {
+    cfg, ids: words.map((w) => w.id), truth, pos: i, correct, skipped, wrongIds: wrong.map((w) => w.id), elapsed: Date.now() - t0,
+  });
 
   const finish = () => {
     endSession(session);
+    deleteSave(me, GAME.id);
     const pct = Math.round((correct / Math.max(1, words.length - skipped)) * 100); // hata bildirilenler sayılmaz
     resultView({
       title: GAME.title,
@@ -67,6 +83,7 @@ async function play(cfg, words, data, me) {
       const ok = saysTrue === isTrue;
       if (ok) correct++; else wrong.push(w);
       recordAnswer(me, w.id, GAME.id, ok);
+      save();
       yes.disabled = no.disabled = true;
       (saysTrue ? yes : no).classList.add(ok ? 'right' : 'wrong');
       pair.classList.add(isTrue ? 'is-true' : 'is-false');
@@ -94,7 +111,7 @@ async function play(cfg, words, data, me) {
       h('div', { class: 'tf-buttons' }, no, yes),
       feedback,
     );
-    setFeedbackContext({ word: w, el: pair, onSent: () => { if (answered) return; answered = true; skipped++; next(); } });
+    setFeedbackContext({ word: w, el: pair, onSent: () => { if (answered) return; answered = true; skipped++; save(); next(); } });
     if (speechSettings.auto) speak(q.prompt, q.promptLang);
   };
   next();
