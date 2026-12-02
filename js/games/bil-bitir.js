@@ -7,6 +7,7 @@ import {
   setupScreen, resultView, recordAnswer, startSession, endSession, eligibleWords,
   fmtTime, clock, shuffle, key, conflicts, confirmQuit,
 } from '../game.js';
+import { gameNow, setFeedbackContext } from '../feedback.js';
 
 const START = 13;      // başlangıç destesi
 const CAP = 32;        // rahat modda deste sınırı
@@ -39,7 +40,7 @@ function makeEntry(w, type) {
 
 async function play(cfg, words, data, me) {
   const session = await startSession(me, GAME.id);
-  const t0 = Date.now();
+  const t0 = gameNow();
   const timed = cfg.mode === '5dk';
   const end = t0 + 5 * 60 * 1000;
 
@@ -87,10 +88,10 @@ async function play(cfg, words, data, me) {
       title: GAME.title,
       stats: {
         emoji: left ? '⏰' : '🏆',
-        headline: left ? `Süre doldu! Destede ${left} kelime kaldı.` : `Desteyi ${fmtTime(Date.now() - t0)} içinde bitirdin!`,
+        headline: left ? `Süre doldu! Destede ${left} kelime kaldı.` : `Desteyi ${fmtTime(gameNow() - t0)} içinde bitirdin!`,
         items: [
           ['Bilinen', stats.correct, 'ok'], ['Yanlış', stats.wrong, 'bad'], ['İpucu', stats.hints],
-          ...(left ? [['Kalan', left, 'bad']] : []), ['Süre', fmtTime(Math.min(Date.now(), timed ? end : Date.now()) - t0)],
+          ...(left ? [['Kalan', left, 'bad']] : []), ['Süre', fmtTime(Math.min(gameNow(), timed ? end : gameNow()) - t0)],
         ],
       },
       wrongItems: [...missed.values()].map((w) => ({ word: w })),
@@ -113,11 +114,11 @@ async function play(cfg, words, data, me) {
     // Kullanıcı başka sayfaya geçtiyse (ör. geri tuşu) sayacı durdur
     if (!timer.isConnected) { clearInterval(tick); over = true; return; }
     if (timed) {
-      const leftMs = end - Date.now();
+      const leftMs = end - gameNow();
       timer.textContent = '⏳ ' + clock(Math.max(0, leftMs));
       timer.classList.toggle('urgent', leftMs < 30000);
       if (leftMs <= 0) finish(true);
-    } else timer.textContent = '⏱ ' + fmtTime(Date.now() - t0);
+    } else timer.textContent = '⏱ ' + fmtTime(gameNow() - t0);
   };
 
   const drawDeck = () => {
@@ -142,6 +143,9 @@ async function play(cfg, words, data, me) {
       h('div', { class: 'q-label' }, { en_tr: 'Türkçe karşılığı hangisi?', tr_en: 'İngilizcesi hangisi?', desc_en: 'Bu açıklama hangi kelimenin?' }[cfg.type]),
       h('div', { class: 'q-prompt' + (cfg.type === 'desc_en' ? ' long' : '') }, current.prompt, speakBtn(current.prompt, current.promptLang, 'big')));
     drawDeck();
+    // Hata bildirilirse kelime destede kalır, ceza yok, sıradaki soruya geçilir
+    const asked = current;
+    setFeedbackContext({ word: current.w, el: promptBox, onSent: () => { if (!over && current === asked) ask(); } });
     if (speechSettings.auto) speak(current.prompt, current.promptLang);
   };
 
