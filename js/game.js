@@ -191,6 +191,52 @@ export function chips(options, value, { multi = false, onChange } = {}) {
   return wrap;
 }
 
+// Açılır kutu ile çoklu seçim (uzun listeler için): arama, tümünü temizle, dışarı tıklayınca kapanır
+export function multiSelect(options, value, { all = 'Tümü', unit = 'seçim', onChange } = {}) {
+  const val = new Set(value || []);
+  const label = h('span', { class: 'ms-label' });
+  const btn = h('button', { type: 'button', class: 'ms-btn', 'aria-haspopup': 'listbox', 'aria-expanded': 'false' },
+    label, h('span', { class: 'ms-caret', 'aria-hidden': 'true' }, '▾'));
+  const search = h('input', { type: 'search', class: 'ms-search', placeholder: 'Ara…' });
+  const list = h('div', { class: 'ms-list', role: 'listbox', 'aria-multiselectable': 'true' });
+  const clear = h('button', { type: 'button', class: 'btn ghost small' }, 'Seçimi temizle');
+  const panel = h('div', { class: 'ms-panel', hidden: true },
+    options.length > 8 ? search : null, list, h('div', { class: 'ms-foot' }, clear,
+      h('button', { type: 'button', class: 'btn small', onclick: () => toggle(false) }, 'Tamam')));
+  const wrap = h('div', { class: 'ms' }, btn, panel);
+  const names = new Map(options.map(([v, l]) => [v, l]));
+
+  const drawLabel = () => {
+    const sel = [...val].filter((v) => names.has(v));
+    label.textContent = !sel.length ? all : sel.length <= 2 ? sel.map((v) => names.get(v)).join(', ') : `${sel.length} ${unit} seçili`;
+    wrap.classList.toggle('has', sel.length > 0);
+  };
+  const drawList = () => {
+    const q = search.value.trim().toLocaleLowerCase('tr');
+    const shown = options.filter(([, l]) => !q || l.toLocaleLowerCase('tr').includes(q));
+    list.replaceChildren(...(shown.length ? shown.map(([v, l]) => {
+      const cb = h('input', { type: 'checkbox', checked: val.has(v) });
+      cb.addEventListener('change', () => { cb.checked ? val.add(v) : val.delete(v); changed(); });
+      return h('label', { class: 'ms-opt' + (val.has(v) ? ' on' : '') }, cb, h('span', {}, l));
+    }) : [h('div', { class: 'muted ms-empty' }, 'Sonuç yok')]));
+  };
+  const changed = () => { drawLabel(); drawList(); onChange?.([...val]); };
+  const outside = (e) => { if (!wrap.contains(e.target)) toggle(false); };
+  function toggle(open) {
+    panel.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+    if (open) { search.value = ''; drawList(); document.addEventListener('pointerdown', outside); if (options.length > 8) search.focus(); }
+    else document.removeEventListener('pointerdown', outside);
+  }
+  btn.addEventListener('click', () => toggle(panel.hidden));
+  search.addEventListener('input', drawList);
+  wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') { toggle(false); btn.focus(); } });
+  clear.addEventListener('click', () => { val.clear(); changed(); });
+  wrap.get = () => [...val];
+  drawLabel();
+  return wrap;
+}
+
 export const section = (label, control, hint) =>
   h('div', { class: 'setup-row' }, h('div', { class: 'setup-label' }, label), control, hint && h('div', { class: 'hint' }, hint));
 
@@ -279,7 +325,8 @@ export async function setupScreen(game, me) {
   if (f.includes('levels'))
     rows.push(section('Seviye', chips(LEVELS.map((l) => [l, l]), cfg.levels, { multi: true, onChange: bind('levels') }), 'Hiçbiri seçili değilse hepsi'));
   if (f.includes('cats') && data.cats.length)
-    rows.push(section('Kategori', chips(data.cats.map((c) => [c.id, c.name]), cfg.cats, { multi: true, onChange: bind('cats') }), 'Hiçbiri seçili değilse hepsi'));
+    rows.push(section('Kategori', multiSelect(data.cats.map((c) => [c.id, c.name]), cfg.cats,
+      { all: 'Tüm kategoriler', unit: 'kategori', onChange: bind('cats') }), 'Hiçbiri seçili değilse hepsi'));
   let cardsChips;
   if (f.includes('age') && !me.isGuest)
     rows.push(section('Kelimeler', chips([['yeni', 'Yeni kelimeler'], ['eski', 'Eski kelimeler']], cfg.age, {
