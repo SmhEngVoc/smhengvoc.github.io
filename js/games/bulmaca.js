@@ -5,6 +5,7 @@ import { getProfile } from '../sb.js';
 import { speakBtn, stopSpeaking } from '../speech.js';
 import {
   setupScreen, eligibleWords, shuffle, conflicts, resultView, startSession, endSession, fmtTime, confirmQuit, useGuestPlay,
+  autosave, deleteSave, loadResume,
 } from '../game.js';
 import { setFeedbackContext } from '../feedback.js';
 
@@ -25,9 +26,20 @@ const GAME = {
 const MAX = 13;          // ızgara en fazla 13x13
 const A = 'a', D = 'd';  // yatay / dikey
 
-export async function bulmacaScreen() {
+export async function bulmacaScreen(p) {
   const me = await getProfile();
   if (!me) return go('giris');
+  if (p?.resume) {
+    const r = await loadResume(me, GAME.id, () => bulmacaScreen());
+    if (!r) return;
+    const m = new Map(r.data.words.map((w) => [w.id, w]));
+    if (!r.st.layout.every((x) => m.has(x.id))) {
+      deleteSave(me, GAME.id);
+      toast('Bu bulmacadaki bir kelime silinmiş, bulmacaya devam edilemiyor.', 4000);
+      return bulmacaScreen();
+    }
+    return play(r.st.cfg, [], r.data, me, r.st);
+  }
   setupScreen({ ...GAME, onStart: (cfg, words, data) => play(cfg, words, data, me) }, me);
 }
 
@@ -133,7 +145,22 @@ function numberWords(cw) {
 }
 
 // ================================================================ oyun
-async function play(cfg, picked, data, me) {
+async function play(cfg, picked, data, me, rs = null) {
+  const cw = rs ? restoreLayout(rs, data) : makePuzzle(cfg, picked, data);
+  if (!cw) return bulmacaScreen();
+  const nums = numberWords(cw);
+
+  const session = await startSession(me, GAME.id);
+  const t0 = Date.now() - (rs?.elapsed || 0);
+  return run(cfg, cw, nums, data, me, session, t0, rs);
+}
+
+function restoreLayout(rs, data) {
+  const m = new Map(data.words.map((w) => [w.id, w]));
+  return { rows: rs.rows, cols: rs.cols, words: rs.layout.map((x) => ({ w: m.get(x.id), ans: x.ans, r: x.r, c: x.c, dir: x.dir })) };
+}
+
+function makePuzzle(cfg, picked, data) {
   // Seçilen kelimelerle başla, sığmazsa havuzdan yenilerini dene
   const seen = new Set();
   const cands = [];
@@ -149,13 +176,13 @@ async function play(cfg, picked, data, me) {
   const cw = buildCrossword(cands, cfg.count);
   if (cw.words.length < 2) {
     toast('Bu kelimelerle bulmaca kurulamadı. Filtreleri genişletmeyi dene.', 4000);
-    return bulmacaScreen();
+    return null;
   }
   if (cw.words.length < cfg.count) toast(`${cw.words.length} kelime bulmacaya sığdı.`, 3000);
-  const nums = numberWords(cw);
+  return cw;
+}
 
-  const session = await startSession(me, GAME.id);
-  const t0 = Date.now();
+function run(cfg, cw, nums, data, me, session, t0, rs) {
   const clueOf = (w) => (cfg.type === 'desc_en' ? w.description : w.tr.join(', '));
   const clueLang = cfg.type === 'desc_en' ? 'en' : 'tr';
 
@@ -172,8 +199,28 @@ async function play(cfg, picked, data, me) {
     p.cells = [...Array(p.ans.length)].map((_, i) => key(p.r + (p.dir === D ? i : 0), p.c + (p.dir === A ? i : 0)));
     p.solved = false; p.helped = false;
   });
+  // Kayıttan dönülüyorsa yazılan harfler ve açılan ipuçları
+  if (rs) {
+    for (const [k2, v] of Object.entries(rs.vals || {})) { const x = cells.get(k2); if (x) x.val = v; }
+    for (const k2 of rs.given || []) { const x = cells.get(k2); if (x) x.given = true; }
+    for (const p of cw.words) {
+      if (p.cells.every((k2) => cells.get(k2).val === cells.get(k2).ans)) {
+        p.solved = true; p.helped = p.cells.some((k2) => cells.get(k2).given);
+      }
+    }
+  }
 
-  let sel = null, dir = A, hints = 0, over = false;
+  let sel = null, dir = A, hints = rs?.hints || 0, over = false;
+  const save = () => {
+    if (over) return;
+    const vals = {}, given = [];
+    for (const [k2, x] of cells) { if (x.val) vals[k2] = x.val; if (x.given) given.push(k2); }
+    if (!Object.keys(vals).length) return;
+    autosave(me, GAME, `${cw.words.filter((p) => p.solved).length} / ${cw.words.length} kelime çözüldü`, {
+      cfg, rows: cw.rows, cols: cw.cols, layout: cw.words.map((p) => ({ id: p.w.id, ans: p.ans, r: p.r, c: p.c, dir: p.dir })),
+      vals, given, hints, elapsed: Date.now() - t0,
+    });
+  };
   const grid = h('div', { class: 'cw-grid', style: `grid-template-columns: repeat(${cw.cols}, 1fr); --cols: ${cw.cols}` });
   for (let r = 0; r < cw.rows; r++) {
     for (let c = 0; c < cw.cols; c++) {
@@ -264,6 +311,7 @@ async function play(cfg, picked, data, me) {
     if (!sel || over || sel.given) { if (sel?.given) step(1); return; }
     sel.val = ch.toLowerCase(); sel.bad = false;
     checkWords();
+    save();
     if (over) return;
     step(1);
     draw();
@@ -273,6 +321,7 @@ async function play(cfg, picked, data, me) {
     if (!sel.val || sel.given) { step(-1); if (!sel.given) sel.val = ''; }
     else sel.val = '';
     sel.bad = false;
+    save();
     draw();
   };
 
@@ -308,7 +357,7 @@ async function play(cfg, picked, data, me) {
   const hintBtn = h('button', { class: 'btn secondary small', type: 'button', onclick: () => {
     if (!sel || over) return toast('Önce bir kareye dokun.');
     if (sel.given || sel.val === sel.ans) return step(1);
-    reveal(sel); hints++; checkWords(); if (!over) { step(1); draw(); }
+    reveal(sel); hints++; checkWords(); save(); if (!over) { step(1); draw(); }
     input.focus({ preventScroll: true });
   } }, '💡 Harf aç');
   const wordBtn = h('button', { class: 'btn secondary small', type: 'button', onclick: () => {
@@ -316,7 +365,7 @@ async function play(cfg, picked, data, me) {
     if (!w || over) return toast('Önce bir kareye dokun.');
     if (w.solved) return;
     w.cells.forEach((k2) => { if (cells.get(k2).val !== cells.get(k2).ans) { reveal(cells.get(k2)); hints++; } });
-    checkWords(); if (!over) draw();
+    checkWords(); save(); if (!over) draw();
   } }, 'Kelimeyi aç');
   const checkBtn = h('button', { class: 'btn secondary small', type: 'button', onclick: () => {
     let wrong = 0;
@@ -334,6 +383,7 @@ async function play(cfg, picked, data, me) {
     clearInterval(tick);
     stopSpeaking();
     endSession(session);
+    deleteSave(me, GAME.id);
     const clean = cw.words.filter((p) => p.solved && !p.helped).length;
     const missed = cw.words.filter((p) => !p.solved || p.helped);
     const pct = Math.round((clean / cw.words.length) * 100);
@@ -382,7 +432,7 @@ async function play(cfg, picked, data, me) {
       h('div', {}, h('h3', {}, 'Yukarıdan aşağı ↓'), down)),
   );
   // İlk kelimeyi seç
-  const first = ordered()[0];
+  const first = ordered().find((p) => !p.solved) || ordered()[0];
   dir = first.dir;
-  select(cells.get(first.cells[0]), false);
+  select(cells.get(first.cells.find((k2) => !cells.get(k2).val) || first.cells[0]), false);
 }
