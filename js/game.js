@@ -477,15 +477,15 @@ export function questionView({ title, progress, q, onAnswer, onNext, onSkip, onQ
   if (speechSettings.auto) speak(q.speakText ?? q.prompt, q.promptLang);
 }
 
-export function confirmQuit() {
+export function confirmQuit(text = 'Oyundan çıkmak istiyor musun? Şimdiye kadar verdiğin cevaplar kaydedildi.', okLabel = 'Çık') {
   return new Promise((resolve) => {
     const close = (v) => { overlay.remove(); resolve(v); };
     const overlay = h('div', { class: 'modal-bg', onclick: (e) => e.target === overlay && close(false) },
       h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' },
-        h('p', {}, 'Oyundan çıkmak istiyor musun? Şimdiye kadar verdiğin cevaplar kaydedildi.'),
+        h('p', {}, text),
         h('div', { class: 'modal-actions' },
           h('button', { class: 'btn secondary small', type: 'button', onclick: () => close(false) }, 'Devam et'),
-          h('button', { class: 'btn danger small', type: 'button', onclick: () => close(true) }, 'Çık'))));
+          h('button', { class: 'btn danger small', type: 'button', onclick: () => close(true) }, okLabel))));
     document.body.append(overlay);
   });
 }
