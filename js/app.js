@@ -2,6 +2,7 @@
 import { sb, authState, onAuth, getProfile } from './sb.js';
 import { h, mount, brand, toast } from './ui.js';
 import { loginScreen, signupScreen, verifyScreen, forgotScreen, newPasswordScreen } from './auth.js';
+import { feedbackFab, showFab, setFeedbackContext } from './feedback.js';
 
 export const GAMES = [
   { id: 'kelime-testi',   ico: '📝', name: 'Kelime Testi',        desc: 'Kartlarla çalış, eşiğe ulaşana kadar test et.', ready: true },
@@ -49,6 +50,8 @@ async function render() {
   const name = (location.hash.match(/^#\/([\w-]+)/) || [])[1] || 'menu';
   const { data: { session } } = await sb.auth.getSession();
   const p = params; params = {};
+  setFeedbackContext(null);
+  showFab(!!session && !!PRIVATE[name] && name !== 'yeni-sifre');
 
   if (authState.recovery && session) { authState.recovery = false; return newPasswordScreen(); }
   if (PRIVATE[name]) return session ? PRIVATE[name](p) : loginScreen();
@@ -133,6 +136,7 @@ async function start() {
   render();
 }
 
+document.body.append(feedbackFab());
 window.addEventListener('hashchange', render);
 onAuth((event) => {
   if (event === 'PASSWORD_RECOVERY') newPasswordScreen();
