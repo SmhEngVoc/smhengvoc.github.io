@@ -4,7 +4,7 @@ import { go } from '../app.js';
 import { getProfile } from '../sb.js';
 import { speak, speechSettings } from '../speech.js';
 import { setupScreen, gameTop } from '../game.js';
-import { runTyping } from './typing.js';
+import { runTyping, resumeTyping } from './typing.js';
 
 const GAME = {
   id: 'dinle_yaz',
@@ -15,9 +15,10 @@ const GAME = {
   types: ['en_tr'],
 };
 
-export async function dinleYazScreen() {
+export async function dinleYazScreen(p) {
   const me = await getProfile();
   if (!me) return go('giris');
+  if (p?.resume) return resumeTyping(TYPING, me, () => dinleYazScreen());
   if (!('speechSynthesis' in window)) {
     return mount(gameTop(GAME.title), h('div', { class: 'msg error' },
       'Bu tarayıcı sesli okumayı desteklemiyor. Dinle ve Yaz için Chrome, Edge ya da Safari\'nin güncel bir sürümünü kullan.'));
