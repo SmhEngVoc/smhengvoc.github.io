@@ -16,6 +16,7 @@ export const GAMES = [
   { id: 'dinle-yaz',      ico: '🎧', name: 'Dinle ve Yaz',        desc: 'Duyduğun kelimeyi yaz.', ready: true },
   { id: 'dogru-yanlis',   ico: '✅', name: 'Doğru mu Yanlış mı?', desc: 'Eşleşme doğru mu, hızlı karar ver.', ready: true },
   { id: 'bulmaca',        ico: '🧠', name: 'Çengel Bulmaca',      desc: 'Kesişen İngilizce kelimelerle bulmacayı çöz.', ready: true },
+  { id: 'karisik',        ico: '🎲', name: 'Karışık',             desc: 'Her soru rastgele: test, cümle ya da dinleme.', ready: true },
   { id: 'gunun-tekrari',  ico: '📅', name: 'Günün Tekrarı',       desc: 'Unutmak üzere olduğun kelimeler.', memberOnly: true, wide: true, ready: true },
   { id: 'oda',            ico: '👥', name: 'Birlikte Oyna',       desc: 'Oda kur ya da koda katıl, arkadaşlarınla aynı anda yarış.', memberOnly: true, wide: true, ready: true },
 ];
@@ -39,6 +40,7 @@ const PRIVATE = {
   cumle: async (p) => (await import('./games/cumle.js')).cumleScreen(p),
   ilerleme: async () => (await import('./progress.js')).progressScreen(),
   'gunun-tekrari': async (p) => (await import('./games/gunun-tekrari.js')).gununTekrariScreen(p),
+  karisik: async (p) => (await import('./games/karisik.js')).karisikScreen(p),
   bulmaca: async (p) => (await import('./games/bulmaca.js')).bulmacaScreen(p),
   oda: async () => (await import('./room.js')).odaScreen(),
 };
