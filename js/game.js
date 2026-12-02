@@ -210,6 +210,14 @@ export function speechPanel() {
 
 const SETUP_KEY = (id) => 'mme.setup.' + id;
 
+// Günün Tekrarı listesi (menüye dönünce silinir)
+const REVIEW_KEY = 'mme.review';
+export function setReview(ids) { try { sessionStorage.setItem(REVIEW_KEY, JSON.stringify(ids)); } catch {} }
+export function clearReview() { try { sessionStorage.removeItem(REVIEW_KEY); } catch {} }
+function reviewIds() {
+  try { const a = JSON.parse(sessionStorage.getItem(REVIEW_KEY) || 'null'); return a?.length ? new Set(a) : null; } catch { return null; }
+}
+
 /**
  * Ortak ayar ekranı.
  * game: { id, title, icon, desc, fields: ['levels','cats','age','count','choices','type','threshold','cards'],
@@ -228,6 +236,15 @@ export async function setupScreen(game, me) {
     ...game.defaults, ...saved };
   if (me.isGuest) cfg.age = 'hepsi';
   cfg.cats = cfg.cats.filter((id) => data.cats.some((c) => c.id === id));
+
+  // Günün Tekrarı: kelimeler önceden seçildi, filtreler gizlenir
+  const rv = reviewIds();
+  if (rv) {
+    Object.assign(cfg, { levels: [], cats: [], age: 'hepsi' });
+    const baseExtra = game.extra;
+    game = { ...game, extra: (w) => rv.has(w.id) && (!baseExtra || baseExtra(w)),
+      fields: game.fields.filter((x) => !['levels', 'cats', 'age', 'count'].includes(x)) };
+  }
 
   const info = h('div', { class: 'pool-info' });
   const refresh = () => {
@@ -282,7 +299,7 @@ export async function setupScreen(game, me) {
 
   const startBtn = h('button', { class: 'btn', type: 'button' }, 'Başla');
   startBtn.addEventListener('click', () => busy(startBtn, async () => {
-    try { localStorage.setItem(SETUP_KEY(game.id), JSON.stringify(cfg)); } catch {}
+    if (!rv) try { localStorage.setItem(SETUP_KEY(game.id), JSON.stringify(cfg)); } catch {}
     const pool = eligibleWords(data, cfg, game.extra);
     if (!pool.length) return;
     const n = f.includes('count') ? Math.min(cfg.count, pool.length) : pool.length;
@@ -297,6 +314,9 @@ export async function setupScreen(game, me) {
     h('div', { class: 'setup-head' },
       h('div', { class: 'ico big', 'aria-hidden': 'true' }, game.icon),
       h('p', { class: 'muted' }, game.desc)),
+    rv && h('div', { class: 'review-banner' },
+      h('span', {}, `📅 Günün Tekrarı · ${rv.size} kelime`),
+      h('button', { class: 'btn ghost small', type: 'button', onclick: () => { clearReview(); go('gunun-tekrari'); } }, 'Kelimeleri değiştir')),
     guestNote,
     h('div', { class: 'card setup' }, ...rows, speechPanel()),
     info,
