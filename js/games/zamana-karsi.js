@@ -7,6 +7,7 @@ import {
   setupScreen, buildQuestion, questionView, resultView, recordAnswer,
   startSession, endSession, fmtTime,
 } from '../game.js';
+import { gameNow } from '../feedback.js';
 
 const GAME = {
   id: 'zamana_karsi',
@@ -24,7 +25,7 @@ export async function zamanaKarsiScreen() {
 
 async function play(cfg, words, data, me) {
   const session = await startSession(me, GAME.id);
-  const t0 = Date.now();
+  const t0 = gameNow();
   const end = t0 + cfg.duration * 60 * 1000;
   let i = 0, correct = 0, over = false;
   const wrong = [];
@@ -41,7 +42,7 @@ async function play(cfg, words, data, me) {
         emoji: timeUp ? '⏰' : '🏁',
         headline: timeUp ? 'Süre doldu!' : 'Kelimeler bitti, süre dolmadan tamamladın!',
         items: [['Doğru', correct, 'ok'], ['Yanlış', wrong.length, 'bad'],
-          ['Cevaplanan', answered], ['Süre', fmtTime(Math.min(Date.now(), end) - t0)]],
+          ['Cevaplanan', answered], ['Süre', fmtTime(Math.min(gameNow(), end) - t0)]],
       },
       wrongItems: wrong.map((q) => ({ word: q.word })),
       actions: [
