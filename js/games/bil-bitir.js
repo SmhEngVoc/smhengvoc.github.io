@@ -5,7 +5,7 @@ import { getProfile } from '../sb.js';
 import { speak, speakBtn, speechSettings, stopSpeaking } from '../speech.js';
 import {
   setupScreen, resultView, recordAnswer, startSession, endSession, eligibleWords,
-  fmtTime, clock, shuffle, key, conflicts, confirmQuit,
+  fmtTime, clock, shuffle, key, conflicts, confirmQuit, autosave, deleteSave, loadResume, byIds,
 } from '../game.js';
 import { gameNow, setFeedbackContext } from '../feedback.js';
 
@@ -25,9 +25,14 @@ const GAME = {
   types: ['tr_en', 'en_tr', 'desc_en'],
 };
 
-export async function bilBitirScreen() {
+export async function bilBitirScreen(p) {
   const me = await getProfile();
   if (!me) return go('giris');
+  if (p?.resume) {
+    const r = await loadResume(me, GAME.id, () => bilBitirScreen());
+    if (!r) return;
+    return play(r.st.cfg, byIds(r.data.words, r.st.reserveIds), r.data, me, r.st);
+  }
   setupScreen({ ...GAME, onStart: (cfg, words, data) => play(cfg, words, data, me) }, me);
 }
 
@@ -38,20 +43,21 @@ function makeEntry(w, type) {
   return { w, prompt: w.description, promptLang: 'en', answer: w.en, answerLang: 'en' };
 }
 
-async function play(cfg, words, data, me) {
+async function play(cfg, words, data, me, rs = null) {
   const session = await startSession(me, GAME.id);
-  const t0 = gameNow();
+  const t0 = gameNow() - (rs?.used || 0);
   const timed = cfg.mode === '5dk';
   const end = t0 + 5 * 60 * 1000;
 
   // Yedek kelimeler: önce aynı filtreler, yetmezse diğer seviyeler,
   // o da yetmezse bu oyunda doğru bilinip desteden çıkan kelimeler geri gelir
   const reserve = [...words];
-  const solved = [];
+  const solved = rs ? byIds(data.words, rs.solvedIds) : [];
+  const usedIds = new Set(rs?.usedIds || []);
   const otherLevels = shuffle(eligibleWords(data, { ...cfg, levels: [] })
-    .filter((w) => !words.includes(w)));
-  const usedIds = new Set();
-  const deck = [];
+    .filter((w) => !words.includes(w) && !usedIds.has(w.id)));
+  const byId = new Map(data.words.map((w) => [w.id, w]));
+  const deck = (rs?.deck || []).filter((d) => byId.has(d.id)).map((d) => ({ ...d, w: byId.get(d.id) }));
 
   const add = (n) => {
     let added = 0;
@@ -69,10 +75,17 @@ async function play(cfg, words, data, me) {
     }
     return added;
   };
-  add(START);
+  if (!rs) add(START);
 
-  const stats = { correct: 0, wrong: 0, hints: 0, dropped: 0 };
-  const missed = new Map(); // kelime id → kelime (en az bir kez bilinemeyen)
+  const stats = rs?.stats || { correct: 0, wrong: 0, hints: 0, dropped: 0 };
+  const missed = new Map(rs ? byIds(data.words, rs.missedIds).map((w) => [w.id, w]) : []); // kelime id → kelime (en az bir kez bilinemeyen)
+  const save = () => {
+    if (over || !(stats.correct + stats.wrong + stats.hints)) return;
+    autosave(me, GAME, `Destede ${deck.length} kelime · ${stats.correct} bilinen` + (timed ? ` · ${Math.ceil(Math.max(0, end - gameNow()) / 60000)} dk kaldı` : ''), {
+      cfg, deck: deck.map(({ w, el, ...d }) => ({ ...d, id: w.id })), reserveIds: reserve.map((w) => w.id),
+      solvedIds: solved.map((w) => w.id), usedIds: [...usedIds], stats, missedIds: [...missed.keys()], used: gameNow() - t0,
+    });
+  };
   let current = null, last = null, over = false, busyUntil = 0, tick;
 
   const finish = (timeUp) => {
@@ -80,6 +93,7 @@ async function play(cfg, words, data, me) {
     over = true;
     clearInterval(tick);
     stopSpeaking();
+    deleteSave(me, GAME.id);
     // Süre bittiğinde destede kalanlar bilinmedi sayılır
     if (timeUp) for (const d of deck) { recordAnswer(me, d.w.id, GAME.id, false); missed.set(d.w.id, d.w); }
     endSession(session);
@@ -136,6 +150,7 @@ async function play(cfg, words, data, me) {
   const ask = () => {
     if (over) return;
     if (!deck.length) return finish(false);
+    save();
     const cands = deck.length > 1 ? deck.filter((d) => d !== last) : deck;
     current = pick(cands);
     last = current;
