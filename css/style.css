@@ -521,3 +521,11 @@ code { background: #ecebf7; padding: 1px 6px; border-radius: 6px; font-size: .95
 .ms-opt input { width: 18px; height: 18px; accent-color: var(--brand); margin: 0; }
 .ms-empty { padding: 10px; text-align: center; }
 .ms-foot { display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid #eeece6; margin-top: 6px; padding-top: 8px; }
+
+/* ---------------------------------------------------------------- MME logosu */
+.logo-mark {
+  width: 150px; height: 58px; border-radius: 0; box-shadow: none;
+  background: url(../icons/logo.svg) center / contain no-repeat;
+  color: transparent; font-size: 0; overflow: hidden;
+}
+.brand .logo-mark { width: 86px; height: 34px; border-radius: 0; }
