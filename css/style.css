@@ -574,6 +574,12 @@ code { background: #ecebf7; padding: 1px 6px; border-radius: 6px; font-size: .95
 .danger-zone summary { cursor: pointer; font-weight: 600; color: var(--bad); }
 .modal input:not([type=checkbox]) { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 10px; font: inherit; background: #fff; margin: 4px 0 12px; }
 
+/* ---------------------------------------------------------------- Soru sayısı: elle giriş */
+.count-pick > .chips { display: contents; }
+.count-input { width: 84px; padding: 8px 10px; border: 1.5px solid var(--line); border-radius: 999px; font: inherit; font-size: 14px; text-align: center; background: #fff; color: inherit; }
+.count-input:focus { outline: none; border-color: var(--brand); }
+.count-input:not(:placeholder-shown) { border-color: var(--brand); font-weight: 600; }
+
 /* ---------------------------------------------------------------- Karanlık mod (açık modun renk karşılıkları) */
 :root[data-theme="dark"] { color-scheme: dark;
   --ink: #ecebf6; --ink-soft: #b7b9d4; --muted: #8f91ae; --brand: #4f53d6; --brand-2: #a9acff; --accent: #ffc53d;
@@ -760,6 +766,9 @@ code { background: #ecebf7; padding: 1px 6px; border-radius: 6px; font-size: .95
 :root[data-theme="dark"] .admin-row:last-child { border-bottom: 0; }
 :root[data-theme="dark"] .danger-zone summary { color: var(--bad); }
 :root[data-theme="dark"] .modal input:not([type=checkbox]) { border: 1.5px solid var(--line); border-radius: 10px; background: #1c1d3a; }
+:root[data-theme="dark"] .count-input { border: 1.5px solid var(--line); border-radius: 999px; background: #1c1d3a; color: inherit; }
+:root[data-theme="dark"] .count-input:focus { outline: none; border-color: var(--brand); }
+:root[data-theme="dark"] .count-input:not(:placeholder-shown) { border-color: var(--brand); }
 :root[data-theme="dark"] .logo-mark { box-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
 :root[data-theme="dark"] #toast { background: #34366a; }
 .theme-btn { min-width: 44px; }
