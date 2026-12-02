@@ -5,6 +5,7 @@ import { sb, getProfile, trError } from '../sb.js';
 import { speakBtn } from '../speech.js';
 import {
   shuffle, chips, section, speechPanel, gameTop, questionView, resultView, useGuestPlay, guestRemaining,
+  autosave, deleteSave, loadResume, byIds, resumeBanner,
 } from '../game.js';
 
 const GAME = {
@@ -121,9 +122,17 @@ export async function loadData() {
   return { sentences, pool };
 }
 
-export async function cumleScreen() {
+export async function cumleScreen(p) {
   const me = await getProfile();
   if (!me) return go('giris');
+  if (p?.resume) {
+    const r = await loadResume(me, GAME.id, () => cumleScreen(), () => loadData());
+    if (!r) return;
+    const m = new Map(r.data.sentences.map((x) => [x.id, x]));
+    const wrong = r.st.wrong.filter((x) => m.has(x.sid)).map((x) => ({ s: m.get(x.sid), blanks: x.blanks, chosen: x.chosen }));
+    const pos = r.st.ids.slice(0, r.st.pos).filter((id) => m.has(id)).length;
+    return play(r.st.cfg, byIds(r.data.sentences, r.st.ids), r.data, me, { ...r.st, pos, wrong });
+  }
   mount(h('div', { class: 'splash' }, h('div', { class: 'logo-mark' }, 'M')));
   let data;
   try { data = await loadData(); }
@@ -157,7 +166,7 @@ export async function cumleScreen() {
     if (!list.length) return;
     if (!(await useGuestPlay(me, GAME.id))) return;
     if (list.length < cfg.count) toast(`Bu türde ${list.length} cümle var, oyun ${list.length} soruyla başlıyor.`, 4000);
-    play({ ...cfg }, list.slice(0, cfg.count), data);
+    play({ ...cfg }, list.slice(0, cfg.count), data, me);
   }));
 
   mount(
@@ -166,6 +175,7 @@ export async function cumleScreen() {
       h('div', { class: 'ico big', 'aria-hidden': 'true' }, GAME.icon),
       h('p', { class: 'muted' }, GAME.desc)),
     guestNote,
+    resumeBanner(me, GAME.id),
     h('div', { class: 'card setup' },
       section('Tür', chips(Object.entries(KIND_LABEL), cfg.tur, { onChange: bind('tur') }),
         'Edat ve bağlaçta bazen iki boşluk olur; o zaman şıklar "in / over" gibi çift gelir.'),
@@ -178,11 +188,16 @@ export async function cumleScreen() {
   refresh();
 }
 
-function play(cfg, sentences, data) {
-  let i = 0, correct = 0, asked = 0;
-  const wrong = [];
+function play(cfg, sentences, data, me, rs = null) {
+  let i = rs?.pos || 0, correct = rs?.correct || 0, asked = rs?.asked || 0;
+  const wrong = [...(rs?.wrong || [])];
+  const save = () => autosave(me, GAME, `Soru ${asked} / ${sentences.length} · ${correct} doğru`, {
+    cfg, ids: sentences.map((x) => x.id), pos: i, asked, correct,
+    wrong: wrong.map((x) => ({ sid: x.s.id, blanks: x.blanks, chosen: x.chosen })),
+  });
 
   const finish = () => {
+    deleteSave(me, GAME.id);
     const pct = asked ? Math.round((correct / asked) * 100) : 0;
     resultView({
       title: GAME.title,
@@ -219,6 +234,7 @@ function play(cfg, sentences, data) {
       q: { type: 'cumle', prompt: s.sentence, promptNode: node, speakText, promptLang: 'en', optLang: 'en', options: q.options },
       onAnswer: (ok, chosen) => {
         if (ok) correct++; else wrong.push({ s, blanks: q.blanks, chosen });
+        save();
         node.replaceChildren(...sentenceParts(s, q.blanks, true).node.childNodes); // doğru hali göster
       },
       onNext: next,
