@@ -58,13 +58,13 @@ export async function adminScreen() {
 }
 
 function render() {
-  ({ kelimeler: wordsTab, kategoriler: categoriesTab, cumleler: sentencesTab, havuz: poolTab, excel: excelTab, geribildirim: feedbackTab, yoneticiler: adminsTab })[state.tab]();
+  ({ kelimeler: wordsTab, kategoriler: categoriesTab, cumleler: sentencesTab, havuz: poolTab, excel: excelTab, geribildirim: feedbackTab, yoneticiler: adminsTab, kullanicilar: usersTab })[state.tab]();
 }
 
 function shell(...content) {
   const tabs = [['kelimeler', 'Kelimeler'], ['kategoriler', 'Kategoriler'], ['cumleler', 'Cümleler'],
     ['havuz', 'Edat / bağlaç havuzu'], ['excel', 'Excel ile yükle'],
-    ['geribildirim', state.pending ? `Geri bildirimler (${state.pending})` : 'Geri bildirimler'], ['yoneticiler', 'Yöneticiler']];
+    ['geribildirim', state.pending ? `Geri bildirimler (${state.pending})` : 'Geri bildirimler'], ['yoneticiler', 'Yöneticiler'], ['kullanicilar', 'Kullanıcılar']];
   mount(
     h('div', { class: 'topbar' }, brand(),
       h('button', { class: 'btn ghost small', type: 'button', onclick: () => go('menu') }, '← Menü')),
@@ -100,6 +100,76 @@ function confirmDialog(text, okLabel = 'Evet, sil') {
   });
 }
 
+// Toplu seçim ve silme: tek tek, sayfadakilerin hepsi ya da filtreye uyan tüm kayıtlar
+function bulkSelect({ table, noun, list, filtered, warn = '', done }) {
+  const sel = new Set();
+  let allMatching = false, total = 0, pageIds = [];
+  const bar = h('div', { class: 'bulk-bar', hidden: true });
+  const pageBox = h('input', { type: 'checkbox', 'aria-label': `Bu sayfadaki ${noun}lerin hepsini seç` });
+  const clear = () => { sel.clear(); allMatching = false; };
+  const sync = () => {
+    list.querySelectorAll('input[data-id]').forEach((c) => (c.checked = allMatching || sel.has(Number(c.dataset.id))));
+    const all = pageIds.length && pageIds.every((id) => allMatching || sel.has(id));
+    pageBox.checked = !!all;
+    pageBox.indeterminate = !all && pageIds.some((id) => sel.has(id));
+  };
+  const draw = () => {
+    const n = allMatching ? total : sel.size;
+    const pageAll = pageIds.length && pageIds.every((id) => sel.has(id));
+    bar.replaceChildren(...[
+      h('label', { class: 'check-line' }, pageBox, ' Bu sayfadakileri seç'),
+      n ? h('b', {}, `${n} ${noun} seçildi`) : null,
+      !allMatching && pageAll && total > sel.size ? h('button', {
+        class: 'link-btn', type: 'button', onclick: () => { allMatching = true; sync(); draw(); },
+      }, `Filtreye uyan ${total} ${noun}nin hepsini seç`) : null,
+      n ? h('button', { class: 'link-btn', type: 'button', onclick: () => { clear(); sync(); draw(); } }, 'Seçimi temizle') : null,
+      h('span', { class: 'grow' }),
+      n ? h('button', { class: 'btn danger small', type: 'button', onclick: (e) => remove(e.currentTarget) }, `Seçilenleri sil (${n})`) : null].filter(Boolean));
+  };
+  pageBox.addEventListener('change', () => {
+    allMatching = false;
+    pageIds.forEach((id) => (pageBox.checked ? sel.add(id) : sel.delete(id)));
+    sync(); draw();
+  });
+  const remove = async (btn) => {
+    const n = allMatching ? total : sel.size;
+    if (!(await confirmDialog(`${n} ${noun} kalıcı olarak silinsin mi? ${warn}`.trim(), `Evet, ${n} ${noun}yi sil`))) return;
+    busy(btn, async () => {
+      let ids = [...sel];
+      if (allMatching) {
+        ids = [];
+        for (let from = 0; ; from += 1000) {
+          const { data, error } = await filtered('id').order('id').range(from, from + 999);
+          if (error) return toast(trError(error));
+          ids.push(...data.map((x) => x.id));
+          if (data.length < 1000) break;
+        }
+      }
+      let n2 = 0;
+      for (let i = 0; i < ids.length; i += 200) {
+        const { error } = await sb.from(table).delete().in('id', ids.slice(i, i + 200));
+        if (error) { toast(trError(error)); break; }
+        n2 += Math.min(200, ids.length - i);
+      }
+      toast(`${n2} ${noun} silindi.`);
+      clear(); done();
+    });
+  };
+  return {
+    bar, clear,
+    row(id, label, content) {
+      const cb = h('input', { type: 'checkbox', 'data-id': id, 'aria-label': `${label} seç` });
+      cb.addEventListener('change', () => {
+        if (allMatching) { allMatching = false; pageIds.forEach((x) => sel.add(x)); }
+        cb.checked ? sel.add(id) : sel.delete(id);
+        sync(); draw();
+      });
+      return h('div', { class: 'wrow-sel' }, h('label', { class: 'wcheck' }, cb), content);
+    },
+    setPage(ids, count) { pageIds = ids; total = count; sync(); draw(); bar.hidden = !ids.length; },
+  };
+}
+
 // ================================================================ KELİMELER
 const PAGE = 30;
 const wq = { q: '', level: '', cat: '', page: 0 };
@@ -120,36 +190,6 @@ function wordsTab() {
   const catSel = select([['', 'Tüm kategoriler'], ['none', 'Kategorisiz'], ...state.cats.map((c) => [c.id, c.name])], wq.cat,
     (v) => { wq.cat = v; wq.page = 0; clearSel(); load(); });
 
-  // Seçim: tek tek, sayfadakilerin hepsi ya da filtreye uyan tüm kelimeler
-  const sel = new Set();
-  let allMatching = false, total = 0, pageIds = [];
-  const clearSel = () => { sel.clear(); allMatching = false; };
-  const bulk = h('div', { class: 'bulk-bar' });
-  const pageBox = h('input', { type: 'checkbox', 'aria-label': 'Bu sayfadaki kelimelerin hepsini seç' });
-  pageBox.addEventListener('change', () => {
-    allMatching = false;
-    pageIds.forEach((id) => (pageBox.checked ? sel.add(id) : sel.delete(id)));
-    syncChecks(); drawBulk();
-  });
-  const syncChecks = () => {
-    list.querySelectorAll('input[data-id]').forEach((c) => (c.checked = allMatching || sel.has(Number(c.dataset.id))));
-    const all = pageIds.length && pageIds.every((id) => allMatching || sel.has(id));
-    pageBox.checked = !!all;
-    pageBox.indeterminate = !all && pageIds.some((id) => sel.has(id));
-  };
-  const drawBulk = () => {
-    const n = allMatching ? total : sel.size;
-    const pageAll = pageIds.length && pageIds.every((id) => sel.has(id));
-    bulk.replaceChildren(...[
-      h('label', { class: 'check-line' }, pageBox, ' Bu sayfadakileri seç'),
-      n ? h('b', {}, `${n} kelime seçildi`) : null,
-      !allMatching && pageAll && total > sel.size ? h('button', {
-        class: 'link-btn', type: 'button', onclick: () => { allMatching = true; syncChecks(); drawBulk(); },
-      }, `Filtreye uyan ${total} kelimenin hepsini seç`) : null,
-      n ? h('button', { class: 'link-btn', type: 'button', onclick: () => { clearSel(); syncChecks(); drawBulk(); } }, 'Seçimi temizle') : null,
-      h('span', { class: 'grow' }),
-      n ? h('button', { class: 'btn danger small', type: 'button', onclick: (e) => deleteSelected(e.currentTarget) }, `Seçilenleri sil (${n})`) : null].filter(Boolean));
-  };
   const filtered = (cols) => {
     let q = sb.from('words').select(cols, { count: 'exact' });
     if (wq.q) q = q.ilike('en', `%${wq.q.replace(/[%_\\]/g, (m) => '\\' + m)}%`);
@@ -158,35 +198,17 @@ function wordsTab() {
     else if (wq.cat) q = q.eq('category_id', wq.cat);
     return q;
   };
-  const deleteSelected = async (btn) => {
-    const n = allMatching ? total : sel.size;
-    if (!(await confirmDialog(`${n} kelime kalıcı olarak silinsin mi? Bu kelimelere ait kullanıcı istatistikleri de silinir.`, `Evet, ${n} kelimeyi sil`))) return;
-    busy(btn, async () => {
-      let ids = [...sel];
-      if (allMatching) {
-        ids = [];
-        for (let from = 0; ; from += 1000) {
-          const { data, error } = await filtered('id').order('id').range(from, from + 999);
-          if (error) return toast(trError(error));
-          ids.push(...data.map((w) => w.id));
-          if (data.length < 1000) break;
-        }
-      }
-      let done = 0;
-      for (let i = 0; i < ids.length; i += 200) {
-        const { error } = await sb.from('words').delete().in('id', ids.slice(i, i + 200));
-        if (error) { toast(trError(error)); break; }
-        done += Math.min(200, ids.length - i);
-      }
-      toast(`${done} kelime silindi.`);
-      clearSel(); wq.page = 0; load();
-    });
-  };
+  const bulk = bulkSelect({
+    table: 'words', noun: 'kelime', list, filtered,
+    warn: 'Bu kelimelere ait kullanıcı istatistikleri de silinir.',
+    done: () => { wq.page = 0; load(); },
+  });
+  const clearSel = bulk.clear;
 
   shell(
     h('div', { class: 'toolbar' }, search, levelSel, catSel,
       h('button', { class: 'btn small', type: 'button', onclick: () => wordForm() }, '+ Yeni kelime')),
-    info, bulk, list, pager,
+    info, bulk.bar, list, pager,
   );
 
   async function load() {
@@ -195,27 +217,17 @@ function wordsTab() {
     if (error) return list.replaceChildren(message('error', trError(error)));
 
     info.textContent = count ? `${count} kelime` : '';
-    total = count || 0; pageIds = data.map((w) => w.id);
-    list.replaceChildren(...(data.length ? data.map((w) => {
-      const cb = h('input', { type: 'checkbox', 'data-id': w.id, 'aria-label': `${w.en} seç` });
-      cb.addEventListener('change', () => {
-        if (allMatching) { allMatching = false; pageIds.forEach((id) => sel.add(id)); }
-        cb.checked ? sel.add(w.id) : sel.delete(w.id);
-        syncChecks(); drawBulk();
-      });
-      return h('div', { class: 'wrow-sel' }, h('label', { class: 'wcheck' }, cb),
+    list.replaceChildren(...(data.length ? data.map((w) => bulk.row(w.id, w.en,
       h('button', { class: 'wrow', type: 'button', onclick: () => wordForm(w.id) },
         h('div', { class: 'wmain' },
           h('b', {}, w.en), ' ', h('span', { class: 'wtype' }, joinList(w.types)),
           h('div', { class: 'wtr' }, w.tr.join(', '))),
         h('div', { class: 'wmeta' },
           h('span', { class: 'chip' }, w.level),
-          w.category_id && h('span', { class: 'chip soft' }, catName(w.category_id)))));
-    })
+          w.category_id && h('span', { class: 'chip soft' }, catName(w.category_id))))))
       : [h('p', { class: 'muted' }, wq.q || wq.level || wq.cat ? 'Bu filtrelerle kelime bulunamadı.'
           : 'Henüz kelime yok. "+ Yeni kelime" ile ya da "Excel ile yükle" sekmesinden ekleyebilirsin.')]));
-    syncChecks(); drawBulk();
-    bulk.hidden = !data.length;
+    bulk.setPage(data.map((w) => w.id), count || 0);
 
     const pages = Math.ceil((count || 0) / PAGE);
     pager.replaceChildren(pages > 1 ? h('div', { class: 'pager-in' },
@@ -392,30 +404,35 @@ function sentencesTab() {
   let timer;
   search.addEventListener('input', () => {
     clearTimeout(timer);
-    timer = setTimeout(() => { sq.q = search.value.trim(); sq.page = 0; load(); }, 300);
+    timer = setTimeout(() => { sq.q = search.value.trim(); sq.page = 0; bulk.clear(); load(); }, 300);
   });
+  const filtered = (cols) => {
+    let q = sb.from('sentences').select(cols, { count: 'exact' });
+    if (sq.q) q = q.ilike('sentence', `%${sq.q.replace(/[%_\\]/g, (m) => '\\' + m)}%`);
+    return q;
+  };
+  const bulk = bulkSelect({ table: 'sentences', noun: 'cümle', list, filtered, done: () => { sq.page = 0; load(); } });
   shell(
     h('div', { class: 'toolbar' }, search,
       h('button', { class: 'btn small', type: 'button', onclick: () => sentenceForm() }, '+ Yeni cümle')),
-    info, list, pager,
+    info, bulk.bar, list, pager,
   );
 
   async function load() {
     const from = sq.page * SPAGE;
-    let q = sb.from('sentences').select('*', { count: 'exact' }).order('id', { ascending: false }).range(from, from + SPAGE - 1);
-    if (sq.q) q = q.ilike('sentence', `%${sq.q.replace(/[%_\\]/g, (m) => '\\' + m)}%`);
-    const { data, count, error } = await q;
+    const { data, count, error } = await filtered('*').order('id', { ascending: false }).range(from, from + SPAGE - 1);
     if (error) return list.replaceChildren(message('error', trError(error)));
     info.textContent = count ? `${count} cümle` : '';
-    list.replaceChildren(...(data.length ? data.map((s) =>
+    list.replaceChildren(...(data.length ? data.map((s) => bulk.row(s.id, s.sentence,
       h('button', { class: 'wrow', type: 'button', onclick: () => sentenceForm(s) },
         h('div', { class: 'wmain' },
           h('div', {}, s.sentence),
           h('div', { class: 'wmeta left' },
             s.key_words.map((x) => h('span', { class: 'chip' }, x)),
             s.prepositions.map((x) => h('span', { class: 'chip info' }, x)),
-            s.conjunctions.map((x) => h('span', { class: 'chip ok' }, x))))))
+            s.conjunctions.map((x) => h('span', { class: 'chip ok' }, x)))))))
       : [h('p', { class: 'muted' }, sq.q ? 'Aramaya uyan cümle yok.' : 'Henüz cümle yok. "+ Yeni cümle" ile ya da "Excel ile yükle" sekmesinden ekleyebilirsin.')]));
+    bulk.setPage(data.map((x) => x.id), count || 0);
     const pages = Math.ceil((count || 0) / SPAGE);
     pager.replaceChildren(pages > 1 ? h('div', { class: 'pager-in' },
       h('button', { class: 'btn secondary small', type: 'button', disabled: sq.page === 0, onclick: () => { sq.page--; load(); } }, '‹ Önceki'),
@@ -933,13 +950,20 @@ function feedbackCard(f, word) {
 }
 
 // ================================================================ YÖNETİCİLER
+const errText = (e) => {
+  const m = e?.message || '';
+  if (/USER_NOT_FOUND/.test(m)) return 'Bu e-postayla kayıtlı kullanıcı bulunamadı.';
+  if (/LAST_ADMIN/.test(m)) return 'Son adminin yetkisi kaldırılamaz. Önce başka birini admin yap.';
+  if (/USER_DISABLED/.test(m)) return 'Bu kullanıcı pasif. Önce "Kullanıcılar" sekmesinden aktif et.';
+  if (/IS_ADMIN/.test(m)) return 'Adminler pasif yapılamaz. Önce "Yöneticiler" sekmesinden admin yetkisini kaldır.';
+  if (/SELF/.test(m)) return 'Kendini pasif yapamazsın.';
+  return trError(e);
+};
 async function adminsTab() {
   const me = await getProfile();
   const list = h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Yükleniyor…'));
   const email = h('input', { type: 'email', placeholder: 'kullanici@ornek.com', class: 'grow', 'aria-label': 'Admin yapılacak kişinin e-postası' });
   const add = h('button', { class: 'btn small', type: 'submit' }, 'Admin yap');
-  const errText = (e) => (/USER_NOT_FOUND/.test(e.message) ? 'Bu e-postayla kayıtlı kullanıcı bulunamadı. Önce uygulamaya üye olmalı.'
-    : /LAST_ADMIN/.test(e.message) ? 'Son adminin yetkisi kaldırılamaz. Önce başka birini admin yap.' : trError(e));
   shell(
     h('p', { class: 'muted' }, 'Adminler kelimeleri, kategorileri, cümleleri ve geri bildirimleri yönetebilir. Adminler de dahil kimse kullanıcıların istatistiklerini göremez.'),
     h('form', {
@@ -974,4 +998,44 @@ async function adminsTab() {
         adminsTab();
       },
     }, 'Yetkiyi kaldır'))));
+}
+
+// ================================================================ KULLANICILAR (pasif yapma)
+async function usersTab() {
+  const list = h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Yükleniyor…'));
+  const email = h('input', { type: 'email', placeholder: 'kullanici@ornek.com', class: 'grow', 'aria-label': 'Pasif yapılacak kişinin e-postası' });
+  const btn = h('button', { class: 'btn danger small', type: 'submit' }, 'Pasif yap');
+  shell(
+    h('p', { class: 'muted' }, 'Pasif yapılan kullanıcı bu e-postayla bir daha giriş yapamaz, açık oturumları da kapatılır. Kullanıcının verileri silinmez; istersen sonra tekrar aktif edebilirsin.'),
+    h('form', {
+      class: 'toolbar', onsubmit: async (e) => {
+        e.preventDefault();
+        const v = email.value.trim();
+        if (!v) return;
+        if (!(await confirmDialog(`${v} pasif yapılsın mı? Bu e-postayla bir daha giriş yapamaz.`, 'Evet, pasif yap'))) return;
+        busy(btn, async () => {
+          const { error } = await sb.rpc('set_user_disabled', { p_email: v, p_disabled: true });
+          if (error) return toast(errText(error), 5000);
+          toast(`${v} pasif yapıldı.`);
+          usersTab();
+        });
+      },
+    }, email, btn),
+    h('h2', { class: 'sub' }, 'Pasif kullanıcılar'),
+    list,
+  );
+  const { data, error } = await sb.rpc('list_disabled_users');
+  if (error) return list.replaceChildren(message('error', trError(error)));
+  list.replaceChildren(...(data.length ? data.map((u) => h('div', { class: 'admin-row' },
+    h('span', { class: 'grow' }, u.email || '(e-postasız hesap)', h('span', { class: 'muted small' }, ' · ' + fmtDate(u.disabled_at))),
+    h('button', {
+      class: 'btn ghost small', type: 'button',
+      onclick: (e) => busy(e.currentTarget, async () => {
+        const { error: err } = await sb.rpc('set_user_disabled', { p_email: u.email, p_disabled: false });
+        if (err) return toast(errText(err), 5000);
+        toast(`${u.email} tekrar aktif.`);
+        usersTab();
+      }),
+    }, 'Aktif et')))
+    : [h('p', { class: 'muted' }, 'Pasif kullanıcı yok.')]));
 }
