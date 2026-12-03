@@ -2,6 +2,7 @@
 import { sb, trError } from './sb.js';
 import { h, mount, brand, field, passwordInput, busy, setMsg, toast } from './ui.js';
 import { go } from './app.js';
+import { installButton } from './install.js';
 
 const EMAIL_KEY = 'mme.pendingEmail';
 const remember = (email) => { try { localStorage.setItem(EMAIL_KEY, email); } catch {} };
@@ -64,6 +65,7 @@ export function loginScreen(notice) {
     h('div', { class: 'divider' }, 'ya da'),
     guestBtn,
     h('p', { class: 'muted center mt' }, 'Misafir olarak her oyunu günde 3 kez oynayabilirsin. İlerlemen kaydedilmez.'),
+    installButton(),
   );
 }
 
