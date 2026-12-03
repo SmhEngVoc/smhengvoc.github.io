@@ -196,7 +196,7 @@ h1 { font-size: 26px; letter-spacing: -.5px; margin: 0 0 6px; }
 code { background: #ecebf7; padding: 1px 6px; border-radius: 6px; font-size: .95em; }
 .grow { flex: 1; }
 
-.tabs { display: flex; gap: 6px; margin: 14px 0 18px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 18px; border-bottom: 1px solid var(--line); }
 .tab {
   border: 0; background: none; padding: 10px 14px; font-weight: 600; color: var(--ink-soft);
   border-bottom: 2.5px solid transparent; margin-bottom: -1px; cursor: pointer; white-space: nowrap;
