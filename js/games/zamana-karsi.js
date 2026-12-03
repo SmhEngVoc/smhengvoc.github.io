@@ -53,6 +53,7 @@ async function play(cfg, words, data, me, rs = null) {
     const answered = correct + wrong.length;
     resultView({
       title: GAME.title,
+      award: { me, game: GAME.id, total: answered, correct },
       stats: {
         emoji: timeUp ? '⏰' : '🏁',
         headline: timeUp ? 'Süre doldu!' : 'Kelimeler bitti, süre dolmadan tamamladın!',
