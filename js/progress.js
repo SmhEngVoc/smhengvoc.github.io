@@ -202,7 +202,9 @@ export async function progressScreen() {
       h('b', { class: 'learn-pct' }, pctText(C.learned, C.total))),
     meter(C.learned, C.total),
     h('p', { class: 'muted small' }, `3'ten fazla (en az ${LEARN_MIN} kez) sorulan kelimeler öğrenilmiş sayılır.`),
-    h('div', { class: 'cat-table', role: 'table', 'aria-label': 'Kategorilere göre öğrenilen kelimeler' },
+    h('details', { class: 'cat-details' },
+      h('summary', {}, `Kategorilere göre gör (${C.list.length} kategori)`),
+      h('div', { class: 'cat-table', role: 'table', 'aria-label': 'Kategorilere göre öğrenilen kelimeler' },
       h('div', { class: 'cat-row head', role: 'row' },
         h('span', { role: 'columnheader' }, 'Kategori'), h('span', { role: 'columnheader' }, 'Öğrenilen'),
         h('span', { role: 'columnheader' }, 'Kalan'), h('span', { role: 'columnheader' }, 'Oran')),
@@ -210,7 +212,7 @@ export async function progressScreen() {
         h('span', { class: 'cat-name', role: 'cell' }, r.name, meter(r.learned, r.total)),
         h('span', { role: 'cell' }, `${r.learned} / ${r.total}`),
         h('span', { role: 'cell' }, r.total - r.learned),
-        h('b', { role: 'cell' }, pctText(r.learned, r.total))))));
+        h('b', { role: 'cell' }, pctText(r.learned, r.total)))))));
 
   // Dilimler
   const B = bands(d.stats, d.wordIds);
