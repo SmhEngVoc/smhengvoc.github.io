@@ -269,7 +269,7 @@ export async function progressScreen() {
     h('p', { class: 'privacy' }, '🔒 Uygulama içinde senden başka kimse istatistiklerini göremez.'),
     h('details', { class: 'card danger-zone' },
       h('summary', {}, 'Geçmişimi sil'),
-      h('p', { class: 'muted' }, 'Tüm cevap geçmişin, kelime istatistiklerin, oyun süren ve serin kalıcı olarak silinir. Kelimelerin hepsi sana yeniymiş gibi görünür. Bu işlem geri alınamaz.'),
+      h('p', { class: 'muted' }, 'Tüm cevap geçmişin, kelime istatistiklerin, deneme sonuçların, oyun süren ve serin kalıcı olarak silinir. Kelimelerin hepsi sana yeniymiş gibi görünür. Bu işlem geri alınamaz.'),
       h('button', { class: 'btn danger small', type: 'button', onclick: (e) => resetStats(e.currentTarget) }, 'İstatistiklerimi sıfırla')),
   );
   drawProgress();
@@ -284,6 +284,7 @@ function resetStats(btn) {
   word.addEventListener('input', () => (ok.disabled = word.value.trim().toLocaleUpperCase('tr') !== 'SIFIRLA'));
   ok.addEventListener('click', () => busy(ok, async () => {
     const { error } = await sb.rpc('reset_my_stats');
+    if (!error) await sb.rpc('reset_my_exam_stats');
     if (error) return toast(trError(error));
     close();
     toast('Geçmişin silindi. Yeni bir başlangıç! 🌱', 4000);
