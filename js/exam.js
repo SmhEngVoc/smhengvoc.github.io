@@ -35,6 +35,7 @@ const errText = (e) => {
   const m = e?.message || '';
   if (m.includes('EXAM_NOT_FOUND')) return 'Bu deneme artık yayında değil.';
   if (m.includes('ATTEMPT_DONE')) return 'Bu çözüm zaten bitmiş.';
+  if (m.includes('ATTEMPT_NOT_FOUND')) return 'Bu çözüm bulunamadı; daha önce silinmiş olabilir.';
   if (m.includes('GUEST')) return 'Denemeler üyelere özel.';
   return trError(e);
 };
@@ -622,7 +623,18 @@ export async function examStatsScreen() {
         h('div', { class: 'ex-sec-row head' }, ['Bölüm', 'D', 'Y', 'B'].map((t) => h('span', {}, t))),
         x.sections.map((s) => h('div', { class: 'ex-sec-row' }, h('span', {}, s.name), h('span', { class: 'ok-text' }, s.correct), h('span', { class: 'bad-text' }, s.wrong), h('span', {}, s.blank))))
         : null,
-      h('button', { class: 'btn small secondary', type: 'button', onclick: () => go('deneme-sonuc', { id: x.id }) }, 'Soru soru gör'))))
+      h('div', { class: 'ex-stat-actions' },
+        h('button', { class: 'btn small secondary', type: 'button', onclick: () => go('deneme-sonuc', { id: x.id }) }, 'Soru soru gör'),
+        h('button', { class: 'btn small ghost ex-del', type: 'button', onclick: async (e) => {
+          const btn = e.currentTarget;
+          const ok = await modal('Çözüm silinsin mi?', h('p', {}, `"${x.title}" (${when(x.finished_at)}) çözümünün sonucu ve bölüm istatistikleri kalıcı olarak silinir. Kazandığın ⭐ puanlar silinmez.`),
+            [['Vazgeç', null, 'secondary'], ['🗑 Sil', 'del', 'danger']]);
+          if (ok !== 'del') return;
+          busy(btn, async () => {
+            try { await rpc('delete_my_exam_attempt', { p_attempt: x.id }); toast('Deneme çözümü silindi.'); examStatsScreen(); }
+            catch (err) { toast(errText(err), 5000); }
+          });
+        } }, '🗑 Sil')))))
       : message('info', 'Henüz bitirdiğin bir deneme yok. Denemeler sayfasından bir deneme çöz.'),
     h('button', { class: 'btn', type: 'button', onclick: () => go('denemeler') }, '📄 Denemeler'),
   );
