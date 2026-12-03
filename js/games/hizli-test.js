@@ -45,6 +45,7 @@ async function play(cfg, words, data, me, rs = null) {
     const pct = Math.round((correct / total) * 100);
     resultView({
       title: GAME.title,
+      award: { me, game: GAME.id, total: correct + wrong.length, correct },
       stats: {
         emoji: pct >= 80 ? '🏆' : pct >= 50 ? '👏' : '💪',
         headline: pct >= 80 ? 'Harika!' : pct >= 50 ? 'Güzel gidiyor!' : 'Pratik yaptıkça gelişeceksin!',
