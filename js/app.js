@@ -201,12 +201,13 @@ async function menuScreen() {
     h('div', { class: 'topbar' }, brand(), h('div', { class: 'who' }, badge, themeBtn, logout)),
     h('h2', { class: 'hello' }, me.isGuest ? 'Hoş geldin!' : `Merhaba ${name}!`),
     h('p', { class: 'muted' }, 'Bugün hangi oyunu oynamak istersin?'),
-    homePointsBox(me, go),
-    learnBox,
+    // Geniş ekranda puan, öğrenilen kelime ve yarım kalanlar yan yana
+    h('div', { class: 'home-dash' },
+      homePointsBox(me, go),
+      h('div', { class: 'home-side' }, learnBox, savedBox)),
     me.isGuest && h('div', { class: 'guest-banner' },
       h('span', {}, 'Misafir olarak oynuyorsun. Üye olursan ilerlemen kaydedilir.'),
       h('button', { class: 'btn small', type: 'button', onclick: () => go('kayit') }, 'Üye ol')),
-    savedBox,
     h('div', { class: 'games' }, games),
     h('div', { class: 'menu-actions' },
       !me.isGuest && h('button', { class: 'btn secondary', type: 'button', onclick: () => go('ilerleme') }, '📈 İlerlemem'),
@@ -214,6 +215,7 @@ async function menuScreen() {
       me.isAdmin && h('button', { class: 'btn', type: 'button', onclick: () => go('admin') }, '🛠️ Admin paneli')),
     installButton({ compact: true }),
   );
+  document.getElementById('app').classList.add('home');
 }
 
 function confirmDelete(title) {
