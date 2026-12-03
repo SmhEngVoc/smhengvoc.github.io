@@ -7,7 +7,7 @@ import { gameTop, chips, fetchAll, setReview, clearReview } from './game.js';
 const DAY = 86400000;
 export const LEARN_MIN = 3; // en az 3 kez sorulan kelime → öğrenildi
 const GAMES = [
-  ['hizli-test', '⚡', 'Hızlı Test'], ['kelime-testi', '📝', 'Kelime Testi'], ['bil-bitir', '🃏', 'Bil Bitir'],
+  ['hizli-test', '⚡', 'Hızlı Test'], ['surpriz-test', '🔀', 'Sürpriz Test'], ['kelime-testi', '📝', 'Kelime Testi'], ['bil-bitir', '🃏', 'Bil Bitir'],
   ['zamana-karsi', '⏱️', 'Zamana Karşı'], ['dogru-yanlis', '✅', 'Doğru mu Yanlış mı?'], ['a-dan-z', '🔤', "A'dan Z'ye"],
   ['kayip-harfler', '🧩', 'Kayıp Harfler'], ['dinle-yaz', '🎧', 'Dinle ve Yaz'],
 ];
