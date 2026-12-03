@@ -784,6 +784,17 @@ form.card + form.card { margin-top: 16px; }
 .ch-admin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 .ch-admin-form .btn { width: auto; }
 
+/* ---------------------------------------------------------------- Oda: soru sonu kısa sonuç */
+.room-flash { text-align: center; margin-top: 12px; display: grid; gap: 6px; animation: flashIn .2s ease-out; }
+@keyframes flashIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.flash-players { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 4px; }
+.flash-p { padding: 4px 10px; border-radius: 999px; font-size: 14px; font-weight: 600; background: #f0eff6; color: var(--muted); }
+.flash-p.ok { background: #e5f6ee; color: #146c47; }
+.flash-p.bad { background: #fdeceb; color: #9c2b2b; }
+.flash-p.me { outline: 2px solid var(--brand); }
+.tf-btn.right { border-color: var(--ok); background: #e5f6ee; color: #146c47; }
+.tf-btn.dim { opacity: .45; }
+
 /* ---------------------------------------------------------------- Karanlık mod (açık modun renk karşılıkları) */
 :root[data-theme="dark"] { color-scheme: dark;
   --ink: #ecebf6; --ink-soft: #b7b9d4; --muted: #8f91ae; --brand: #4f53d6; --brand-2: #a9acff; --accent: #ffc53d;
@@ -1049,3 +1060,6 @@ form.card + form.card { margin-top: 16px; }
 :root[data-theme="dark"] .pts-new b { color: var(--brand-2); }
 :root[data-theme="dark"] .cw-zbtn { background: #1c1d3a; border-color: var(--line); }
 :root[data-theme="dark"] .cw-wrap.zoomed { background: rgba(255, 255, 255, .03); }
+:root[data-theme="dark"] .flash-p { background: #26284a; }
+:root[data-theme="dark"] .flash-p.ok, :root[data-theme="dark"] .tf-btn.right { background: #173a2e; color: #8be3b9; }
+:root[data-theme="dark"] .flash-p.bad { background: #43202a; color: #ffb4ae; }
