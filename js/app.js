@@ -5,6 +5,7 @@ import { loginScreen, signupScreen, verifyScreen, forgotScreen, newPasswordScree
 import { feedbackFab, showFab, setFeedbackContext } from './feedback.js';
 import { listSaves, deleteSave, ago } from './saves.js';
 import { installButton } from './install.js';
+import { homePointsBox, startActivity } from './points.js';
 
 export const GAMES = [
   { id: 'kelime-testi',   ico: '📝', name: 'Kelime Testi',        desc: 'Kartlarla çalış, eşiğe ulaşana kadar test et.', ready: true },
@@ -41,6 +42,8 @@ const PRIVATE = {
   cumle: async (p) => (await import('./games/cumle.js')).cumleScreen(p),
   ilerleme: async () => (await import('./progress.js')).progressScreen(),
   profil: async () => (await import('./profile.js')).profileScreen(),
+  puanlar: async () => (await import('./rewards.js')).pointsScreen(),
+  meydan: async () => (await import('./rewards.js')).challengesScreen(),
   'gunun-tekrari': async (p) => (await import('./games/gunun-tekrari.js')).gununTekrariScreen(p),
   karisik: async (p) => (await import('./games/karisik.js')).karisikScreen(p),
   bulmaca: async (p) => (await import('./games/bulmaca.js')).bulmacaScreen(p),
@@ -70,7 +73,7 @@ async function render() {
   }
   if (PRIVATE[name] && !session) {
     // Davet linkiyle gelen, giriş yaptıktan sonra odaya dönsün
-    if (name === 'oda') try { sessionStorage.setItem('mme.after', location.hash); } catch {}
+    if (name === 'oda' || name === 'meydan') try { sessionStorage.setItem('mme.after', location.hash); } catch {}
     return loginScreen();
   }
   if (PRIVATE[name]) return PRIVATE[name](p);
@@ -107,6 +110,8 @@ async function menuScreen() {
     location.hash = after;
     return;
   }
+
+  if (!me.isGuest) startActivity();
 
   const badge = me.isGuest
     ? h('span', { class: 'badge guest' }, 'Misafir')
@@ -169,13 +174,13 @@ async function menuScreen() {
   };
   drawSaved();
 
-  // Öğrenilen kelime özeti: 3'ten fazla sorulan kelimeler / tüm kelimeler
+  // Öğrenilen kelime özeti: en az 3 kez sorulan kelimeler / tüm kelimeler
   const learnBox = h('div', { class: 'learn-mini' });
   if (!me.isGuest) (async () => {
     try {
       const [w, l] = await Promise.all([
         sb.from('words').select('id', { count: 'exact', head: true }),
-        sb.from('user_word_stats').select('word_id', { count: 'exact', head: true }).gt('asked', 3),
+        sb.from('user_word_stats').select('word_id', { count: 'exact', head: true }).gt('asked', 2),
       ]);
       if (w.error || l.error || !w.count) return;
       const v = (l.count / w.count) * 100;
@@ -194,6 +199,7 @@ async function menuScreen() {
     h('div', { class: 'topbar' }, brand(), h('div', { class: 'who' }, badge, themeBtn, logout)),
     h('h2', { class: 'hello' }, me.isGuest ? 'Hoş geldin!' : `Merhaba ${name}!`),
     h('p', { class: 'muted' }, 'Bugün hangi oyunu oynamak istersin?'),
+    homePointsBox(me, go),
     learnBox,
     me.isGuest && h('div', { class: 'guest-banner' },
       h('span', {}, 'Misafir olarak oynuyorsun. Üye olursan ilerlemen kaydedilir.'),
