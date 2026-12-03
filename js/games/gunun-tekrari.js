@@ -8,7 +8,7 @@ import { loadGameData, gameTop, chips, section, setReview, clearReview } from '.
 const DAY = 86400000;
 const COUNT_KEY = 'mme.review.count';
 const GAMES = [
-  ['hizli-test', '⚡', 'Hızlı Test'], ['kelime-testi', '📝', 'Kelime Testi'], ['bil-bitir', '🃏', 'Bil Bitir'],
+  ['hizli-test', '⚡', 'Hızlı Test'], ['surpriz-test', '🔀', 'Sürpriz Test'], ['kelime-testi', '📝', 'Kelime Testi'], ['bil-bitir', '🃏', 'Bil Bitir'],
   ['zamana-karsi', '⏱️', 'Zamana Karşı'], ['dogru-yanlis', '✅', 'Doğru mu Yanlış mı?'], ['a-dan-z', '🔤', "A'dan Z'ye"],
   ['kayip-harfler', '🧩', 'Kayıp Harfler'], ['dinle-yaz', '🎧', 'Dinle ve Yaz'], ['karisik', '🎲', 'Karışık'],
 ];
