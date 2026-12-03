@@ -47,6 +47,7 @@ async function rpc(fn, args) {
 const codeFromHash = () => ((location.hash.match(/^#\/oda\/([A-Za-z0-9]{6})/) || [])[1] || '').toUpperCase();
 const roomLink = (code) => `${location.origin}${location.pathname}#/oda/${code}`;
 const defaultNick = (me) => {
+  if (me.nickname) return me.nickname.slice(0, 20);
   try { const n = localStorage.getItem(NICK_KEY); if (n) return n; } catch {}
   return (me.email || '').split('@')[0].slice(0, 20) || 'Oyuncu';
 };
