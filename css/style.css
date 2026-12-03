@@ -695,6 +695,27 @@ code { background: #ecebf7; padding: 1px 6px; border-radius: 6px; font-size: .95
 .install-btn { margin-top: 10px; width: 100%; }
 .install-steps { margin: 0 0 14px; padding-left: 20px; display: grid; gap: 8px; line-height: 1.4; }
 
+/* ---------------------------------------------------------------- Öğrenilen kelimeler */
+.learn-mini:empty { display: none; }
+.learn-mini-btn { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 4px 0 14px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: #fff; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.learn-mini-btn b { font-size: 20px; color: var(--ok); }
+.learn-mini-ico { font-size: 22px; }
+.learn-mini-pct { color: var(--muted); font-size: 14px; margin-left: auto; }
+.learn-mini-bar { flex-basis: 100%; height: 6px; border-radius: 99px; background: #eceae3; overflow: hidden; }
+.learn-mini-bar i { display: block; height: 100%; background: var(--ok); border-radius: 99px; }
+.learn-card { padding: 16px; }
+.learn-total { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.learn-n { font-size: 26px; color: var(--ok); }
+.learn-pct { font-size: 22px; color: var(--ok); }
+.cat-meter { height: 6px; border-radius: 99px; background: #eceae3; overflow: hidden; margin-top: 6px; }
+.cat-fill { height: 100%; background: var(--ok); border-radius: 99px; }
+.cat-table { display: grid; margin-top: 6px; }
+.cat-row { display: grid; grid-template-columns: 1fr auto auto auto; gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.cat-row > :not(:first-child) { text-align: right; min-width: 52px; }
+.cat-row.head { border-top: 0; color: var(--muted); font-size: 12px; padding-bottom: 4px; }
+.cat-name { min-width: 0; }
+.cat-name .cat-meter { height: 4px; margin-top: 4px; }
+
 /* ---------------------------------------------------------------- Karanlık mod (açık modun renk karşılıkları) */
 :root[data-theme="dark"] { color-scheme: dark;
   --ink: #ecebf6; --ink-soft: #b7b9d4; --muted: #8f91ae; --brand: #4f53d6; --brand-2: #a9acff; --accent: #ffc53d;
@@ -934,6 +955,17 @@ code { background: #ecebf7; padding: 1px 6px; border-radius: 6px; font-size: .95
 :root[data-theme="dark"] .rv-pts { color: var(--bad); }
 :root[data-theme="dark"] .rv-row.ok .rv-pts { color: var(--ok); }
 :root[data-theme="dark"] .install-card { border-radius: 14px; background: #1c1d3a; border: 1.5px dashed var(--brand); }
+:root[data-theme="dark"] .learn-mini-btn { border-radius: 14px; border: 1px solid var(--line); background: #1c1d3a; color: inherit; }
+:root[data-theme="dark"] .learn-mini-btn b { color: var(--ok); }
+:root[data-theme="dark"] .learn-mini-pct { color: var(--muted); }
+:root[data-theme="dark"] .learn-mini-bar { border-radius: 99px; background: #2c2e52; }
+:root[data-theme="dark"] .learn-mini-bar i { background: var(--ok); border-radius: 99px; }
+:root[data-theme="dark"] .learn-n { color: var(--ok); }
+:root[data-theme="dark"] .learn-pct { color: var(--ok); }
+:root[data-theme="dark"] .cat-meter { border-radius: 99px; background: #2c2e52; }
+:root[data-theme="dark"] .cat-fill { background: var(--ok); border-radius: 99px; }
+:root[data-theme="dark"] .cat-row { border-top: 1px solid var(--line); }
+:root[data-theme="dark"] .cat-row.head { border-top: 0; color: var(--muted); }
 :root[data-theme="dark"] .logo-mark { box-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
 :root[data-theme="dark"] #toast { background: #34366a; }
 .theme-btn { min-width: 44px; }
