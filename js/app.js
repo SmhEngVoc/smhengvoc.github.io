@@ -40,6 +40,7 @@ const PRIVATE = {
   'dinle-yaz': async (p) => (await import('./games/dinle-yaz.js')).dinleYazScreen(p),
   cumle: async (p) => (await import('./games/cumle.js')).cumleScreen(p),
   ilerleme: async () => (await import('./progress.js')).progressScreen(),
+  profil: async () => (await import('./profile.js')).profileScreen(),
   'gunun-tekrari': async (p) => (await import('./games/gunun-tekrari.js')).gununTekrariScreen(p),
   karisik: async (p) => (await import('./games/karisik.js')).karisikScreen(p),
   bulmaca: async (p) => (await import('./games/bulmaca.js')).bulmacaScreen(p),
@@ -188,7 +189,7 @@ async function menuScreen() {
     } catch { /* özet gösterilemezse menü yine açılır */ }
   })();
 
-  const name = me.email ? me.email.split('@')[0] : '';
+  const name = me.nickname || (me.email ? me.email.split('@')[0] : '');
   mount(
     h('div', { class: 'topbar' }, brand(), h('div', { class: 'who' }, badge, themeBtn, logout)),
     h('h2', { class: 'hello' }, me.isGuest ? 'Hoş geldin!' : `Merhaba ${name}!`),
@@ -201,6 +202,7 @@ async function menuScreen() {
     h('div', { class: 'games' }, games),
     h('div', { class: 'menu-actions' },
       !me.isGuest && h('button', { class: 'btn secondary', type: 'button', onclick: () => go('ilerleme') }, '📈 İlerlemem'),
+      !me.isGuest && h('button', { class: 'btn secondary', type: 'button', onclick: () => go('profil') }, '👤 Profilim'),
       me.isAdmin && h('button', { class: 'btn', type: 'button', onclick: () => go('admin') }, '🛠️ Admin paneli')),
     installButton({ compact: true }),
   );
