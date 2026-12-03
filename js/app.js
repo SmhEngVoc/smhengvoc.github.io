@@ -4,6 +4,7 @@ import { h, mount, brand, toast } from './ui.js';
 import { loginScreen, signupScreen, verifyScreen, forgotScreen, newPasswordScreen } from './auth.js';
 import { feedbackFab, showFab, setFeedbackContext } from './feedback.js';
 import { listSaves, deleteSave, ago } from './saves.js';
+import { installButton } from './install.js';
 
 export const GAMES = [
   { id: 'kelime-testi',   ico: '📝', name: 'Kelime Testi',        desc: 'Kartlarla çalış, eşiğe ulaşana kadar test et.', ready: true },
@@ -180,6 +181,7 @@ async function menuScreen() {
     h('div', { class: 'menu-actions' },
       !me.isGuest && h('button', { class: 'btn secondary', type: 'button', onclick: () => go('ilerleme') }, '📈 İlerlemem'),
       me.isAdmin && h('button', { class: 'btn', type: 'button', onclick: () => go('admin') }, '🛠️ Admin paneli')),
+    installButton({ compact: true }),
   );
 }
 
