@@ -58,13 +58,13 @@ export async function adminScreen() {
 }
 
 function render() {
-  ({ kelimeler: wordsTab, kategoriler: categoriesTab, cumleler: sentencesTab, havuz: poolTab, excel: excelTab, geribildirim: feedbackTab, yoneticiler: adminsTab, kullanicilar: usersTab, meydan: challengesTab, denemeler: examsTab })[state.tab]();
+  ({ kelimeler: wordsTab, kategoriler: categoriesTab, cumleler: sentencesTab, havuz: poolTab, excel: excelTab, geribildirim: feedbackTab, yoneticiler: adminsTab, kullanicilar: usersTab, meydan: challengesTab, denemeler: examsTab, veritabani: dbUsageTab })[state.tab]();
 }
 
 function shell(...content) {
   const tabs = [['kelimeler', 'Kelimeler'], ['kategoriler', 'Kategoriler'], ['cumleler', 'Cümleler'],
     ['havuz', 'Edat / bağlaç havuzu'], ['excel', 'Excel ile yükle'],
-    ['geribildirim', state.pending ? `Geri bildirimler (${state.pending})` : 'Geri bildirimler'], ['yoneticiler', 'Yöneticiler'], ['kullanicilar', 'Kullanıcılar'], ['meydan', 'Meydan okumalar'], ['denemeler', 'Denemeler']];
+    ['geribildirim', state.pending ? `Geri bildirimler (${state.pending})` : 'Geri bildirimler'], ['yoneticiler', 'Yöneticiler'], ['kullanicilar', 'Kullanıcılar'], ['meydan', 'Meydan okumalar'], ['denemeler', 'Denemeler'], ['veritabani', 'Veritabanı kullanımı']];
   mount(
     h('div', { class: 'topbar' }, brand(),
       h('button', { class: 'btn ghost small', type: 'button', onclick: () => go('menu') }, '← Menü')),
@@ -1303,3 +1303,94 @@ async function usersTab() {
   }
   load();
 }
+
+// ---------------------------------------------------------------- veritabanı kullanımı
+// Supabase ücretsiz plan sınırları (plan değişirse buradan güncelle)
+const DB_LIMIT = 500 * 1024 * 1024;
+const FILE_LIMIT = 1024 * 1024 * 1024;
+const DB_GROUPS = [
+  ['İçerik (kelimeler, cümleler)', '#5b5bd6', { words: 'Kelimeler', categories: 'Kategoriler', word_types: 'Kelime türleri', sentences: 'Cümleler', function_words: 'Edat / bağlaç havuzu' }],
+  ['Kullanıcı ilerlemesi', '#1f9d68', { answer_log: 'Cevap geçmişi', user_word_stats: 'Kelime istatistikleri', game_sessions: 'Oyun oturumları', saved_games: 'Yarım kalan oyunlar' }],
+  ['Puanlar ve meydan okumalar', '#e8a317', { points_log: 'Puan geçmişi', daily_activity: 'Günlük aktivite', challenges: 'Meydan okumalar', challenge_members: 'Meydan okuma katılımcıları' }],
+  ['Birlikte Oyna (odalar)', '#d9480f', { rooms: 'Odalar', room_players: 'Oda oyuncuları', room_questions: 'Oda soruları', room_answers: 'Oda cevapları', room_keys: 'Oda cevap anahtarları' }],
+  ['Denemeler', '#0b7285', { exams: 'Denemeler', exam_keys: 'Deneme cevap anahtarları', exam_attempts: 'Deneme çözümleri' }],
+  ['Kullanıcılar ve geri bildirim', '#9c36b5', { profiles: 'Kullanıcı profilleri', guest_plays: 'Misafir oyun hakları', guest_windows: 'Misafir süre pencereleri', feedback: 'Geri bildirimler' }],
+];
+const SCHEMA_LABEL = { auth: 'Giriş ve oturumlar (Supabase Auth)', storage: 'Dosya kayıtları (Supabase Storage)', realtime: 'Canlı bağlantı (Realtime)' };
+const fmtBytes = (b) => {
+  b = Number(b) || 0;
+  if (b < 1024) return b + ' B';
+  if (b < 1024 * 1024) return (b / 1024).toLocaleString('tr', { maximumFractionDigits: 0 }) + ' KB';
+  if (b < 1024 ** 3) return (b / 1024 / 1024).toLocaleString('tr', { maximumFractionDigits: 1 }) + ' MB';
+  return (b / 1024 ** 3).toLocaleString('tr', { maximumFractionDigits: 2 }) + ' GB';
+};
+const pctOf = (a, b) => (b ? (a / b) * 100 : 0);
+const pctStr = (p) => '%' + (p < 1 && p > 0 ? p.toLocaleString('tr', { maximumFractionDigits: 1 }) : Math.round(p));
+
+async function dbUsageTab() {
+  const box = h('div', {}, h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Hesaplanıyor…')));
+  shell(
+    h('p', { class: 'muted' }, 'Veritabanında ve dosya depolamada ne kadar yer kullanıldığını, ne kadar kaldığını ve hangi verilerin ne kadar yer kapladığını gösterir.'),
+    h('div', { class: 'toolbar' }, h('button', { class: 'btn small ghost', type: 'button', onclick: () => dbUsageTab() }, '↻ Yenile')),
+    box,
+  );
+  const { data, error } = await sb.rpc('admin_db_usage');
+  if (error) return box.replaceChildren(message('error', trError(error)));
+
+  const groups = DB_GROUPS.map(([label, color, names]) => ({ label, color, items: [], bytes: 0, names }));
+  const other = { label: 'Diğer tablolar', color: '#868e96', items: [], bytes: 0 };
+  const system = new Map();
+  for (const t of data.tables) {
+    let g;
+    if (t.schema === 'public') g = groups.find((x) => t.name in x.names) || other;
+    else {
+      const k = SCHEMA_LABEL[t.schema] ? t.schema : 'diğer';
+      if (!system.has(k)) system.set(k, { label: SCHEMA_LABEL[k] || 'Diğer Supabase sistem verileri', color: '#adb5bd', items: [], bytes: 0, sys: true });
+      g = system.get(k);
+    }
+    g.items.push({ ...t, label: g.names?.[t.name] || (t.schema === 'public' ? t.name : t.schema + '.' + t.name) });
+    g.bytes += t.bytes;
+  }
+  const tableSum = data.tables.reduce((a, t) => a + t.bytes, 0);
+  const internal = { label: 'PostgreSQL iç yapısı (katalog, sistem)', color: '#ced4da', items: [], bytes: Math.max(0, data.db_bytes - tableSum), sys: true };
+  const all = [...groups, other, ...system.values(), internal].filter((g) => g.bytes > 0).sort((a, b) => b.bytes - a.bytes);
+  all.forEach((g) => g.items.sort((a, b) => b.bytes - a.bytes));
+
+  const used = data.db_bytes, left = Math.max(0, DB_LIMIT - used), usedP = pctOf(used, DB_LIMIT);
+  const fileUsed = data.files.reduce((a, f) => a + Number(f.bytes), 0), fileP = pctOf(fileUsed, FILE_LIMIT);
+  const level = (p) => (p >= 90 ? 'bad' : p >= 70 ? 'warn' : 'ok');
+  const meter = (p, segs) => h('div', { class: 'dbu-meter', role: 'img', 'aria-label': `${pctStr(p)} kullanıldı` },
+    segs ? segs.map((g) => h('i', { style: `width:${pctOf(g.bytes, DB_LIMIT)}%; background:${g.color}`, title: `${g.label}: ${fmtBytes(g.bytes)}` }))
+      : h('i', { class: 'lvl-' + level(p), style: `width:${Math.min(100, p)}%` }));
+
+  box.replaceChildren(...[
+    h('div', { class: 'dbu-top' },
+      h('div', { class: 'card dbu-card' },
+        h('div', { class: 'muted small' }, '🗄️ Veritabanı'),
+        h('div', { class: 'dbu-big' }, fmtBytes(used), h('span', {}, ` / ${fmtBytes(DB_LIMIT)}`)),
+        meter(usedP, all),
+        h('div', { class: 'dbu-line' }, h('span', { class: 'lvl-text-' + level(usedP) }, `${pctStr(usedP)} kullanıldı`), h('span', {}, `${fmtBytes(left)} boş`))),
+      h('div', { class: 'card dbu-card' },
+        h('div', { class: 'muted small' }, '📁 Dosya depolama (deneme PDF\'leri)'),
+        h('div', { class: 'dbu-big' }, fmtBytes(fileUsed), h('span', {}, ` / ${fmtBytes(FILE_LIMIT)}`)),
+        meter(fileP),
+        h('div', { class: 'dbu-line' }, h('span', { class: 'lvl-text-' + level(fileP) }, `${pctStr(fileP)} kullanıldı`), h('span', {}, `${fmtBytes(Math.max(0, FILE_LIMIT - fileUsed))} boş`)),
+        h('div', { class: 'muted small' }, data.files.length ? data.files.map((f) => `${f.bucket === 'exams' ? 'Denemeler' : f.bucket}: ${f.count} dosya, ${fmtBytes(f.bytes)}`).join(' · ') : 'Henüz dosya yok.'))),
+    usedP >= 70 ? message(usedP >= 90 ? 'error' : 'info', usedP >= 90
+      ? 'Veritabanı neredeyse dolu. Dolunca site yalnızca okunabilir moda geçebilir; eski verileri temizlemen ya da planı yükseltmen gerekir.'
+      : 'Veritabanının büyük kısmı dolu. Aşağıdan en çok yer kaplayan verilere göz atabilirsin.') : null,
+    h('div', { class: 'card' },
+      h('h3', { style: 'margin:0 0 4px' }, 'Hangi veri ne kadar yer kaplıyor?'),
+      h('p', { class: 'muted small', style: 'margin:0 0 8px' }, 'Bir gruba dokununca içindeki tablolar ve kayıt sayıları açılır. Boyutlara dizinler (indeks) de dahildir.'),
+      all.map((g) => h('details', { class: 'dbu-group' },
+        h('summary', {},
+          h('span', { class: 'dbu-dot', style: `background:${g.color}` }),
+          h('span', { class: 'grow' }, g.label, g.sys ? h('span', { class: 'muted small' }, ' · sistem') : null),
+          h('b', {}, fmtBytes(g.bytes)), h('span', { class: 'muted small dbu-p' }, pctStr(pctOf(g.bytes, used)))),
+        g.items.length ? h('div', { class: 'dbu-items' }, g.items.map((t) => h('div', { class: 'dbu-item' },
+          h('span', { class: 'grow' }, t.label), h('span', { class: 'muted small' }, `${Number(t.rows).toLocaleString('tr')} kayıt`), h('span', {}, fmtBytes(t.bytes)))))
+          : h('p', { class: 'muted small' }, 'PostgreSQL\'in kendi kataloğu ve sistem dosyaları; silinemez.')))),
+    h('p', { class: 'muted small' }, `Sınırlar Supabase ücretsiz planına göre (veritabanı 500 MB, dosya 1 GB). Son ölçüm: ${new Date(data.at).toLocaleString('tr')}. Sistem tablolarındaki kayıt sayıları tahminidir.`),
+  ].filter(Boolean));
+}
+
