@@ -1,5 +1,6 @@
 // Oyunların ortak altyapısı: kelime havuzu, soru/şık üretimi, ayar ekranı, soru ekranı, sonuç ekranı
 import { sb, trError } from './sb.js';
+import { gamePointsBox } from './points.js';
 import { h, mount, toast, busy, message } from './ui.js';
 import { go } from './app.js';
 import { setFeedbackContext, gameNow } from './feedback.js';
@@ -528,14 +529,15 @@ export function confirmQuit(text = 'Oyundan çıkmak istiyor musun? Oyunun kayde
 }
 
 // ---------------------------------------------------------------- sonuç ekranı
-export function resultView({ title, stats, wrongItems = [], wrongTitle = 'Yanlış bildiklerin', extra, actions }) {
+export function resultView({ title, stats, wrongItems = [], wrongTitle = 'Yanlış bildiklerin', extra, actions, award }) {
   mount(
     gameTop(title),
     h('div', { class: 'result card' },
       h('div', { class: 'result-emoji', 'aria-hidden': 'true' }, stats.emoji || '🎉'),
       h('h2', {}, stats.headline),
       h('div', { class: 'stat-grid' }, stats.items.map(([label, value, cls]) =>
-        h('div', { class: 'stat ' + (cls || '') }, h('div', { class: 'stat-val' }, value), h('div', { class: 'stat-label' }, label))))),
+        h('div', { class: 'stat ' + (cls || '') }, h('div', { class: 'stat-val' }, value), h('div', { class: 'stat-label' }, label)))),
+      award && gamePointsBox(award.me, award.game, award.total, award.correct)),
     extra,
     wrongItems.length ? h('div', { class: 'card wrong-list' },
       h('h3', {}, wrongTitle),
