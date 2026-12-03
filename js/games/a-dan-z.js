@@ -84,6 +84,7 @@ async function play(cfg, pool, data, me, rs = null) {
     const skip = Object.values(result).filter((v) => v === 'skip').length;
     resultView({
       title: GAME.title,
+      award: { me, game: GAME.id, total: ok + bad, correct: ok },
       stats: {
         emoji: bad === 0 && ok ? '🏆' : '🔤',
         headline: asked ? `${asked} harften ${ok} tanesini bildin!` : 'Bu filtrelerle hiçbir harf için soru oluşturulamadı.',
