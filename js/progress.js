@@ -5,7 +5,7 @@ import { sb, getProfile, trError } from './sb.js';
 import { gameTop, chips, fetchAll, setReview, clearReview } from './game.js';
 
 const DAY = 86400000;
-export const LEARN_MIN = 4; // 3'ten fazla (en az 4 kez) sorulan kelime → öğrenildi
+export const LEARN_MIN = 3; // en az 3 kez sorulan kelime → öğrenildi
 const GAMES = [
   ['hizli-test', '⚡', 'Hızlı Test'], ['kelime-testi', '📝', 'Kelime Testi'], ['bil-bitir', '🃏', 'Bil Bitir'],
   ['zamana-karsi', '⏱️', 'Zamana Karşı'], ['dogru-yanlis', '✅', 'Doğru mu Yanlış mı?'], ['a-dan-z', '🔤', "A'dan Z'ye"],
@@ -106,7 +106,7 @@ export function byCategory(stats, words, cats) {
   return { list, total, learned: done };
 }
 
-// Dilimler: 0..9 (%0–10 … %90–100), 'az' = 4'ten az sorulan
+// Dilimler: 0..9 (%0–10 … %90–100), 'az' = 3'ten az sorulan
 export function bands(stats, wordIds) {
   const out = { az: [] };
   for (let i = 0; i < 10; i++) out[i] = [];
@@ -201,7 +201,7 @@ export async function progressScreen() {
       h('div', {}, h('b', { class: 'learn-n' }, C.learned), ` / ${C.total} kelime öğrenildi`),
       h('b', { class: 'learn-pct' }, pctText(C.learned, C.total))),
     meter(C.learned, C.total),
-    h('p', { class: 'muted small' }, `3'ten fazla (en az ${LEARN_MIN} kez) sorulan kelimeler öğrenilmiş sayılır.`),
+    h('p', { class: 'muted small' }, `En az ${LEARN_MIN} kez sorulan kelimeler öğrenilmiş sayılır.`),
     h('details', { class: 'cat-details' },
       h('summary', {}, `Kategorilere göre gör (${C.list.length} kategori)`),
       h('div', { class: 'cat-table', role: 'table', 'aria-label': 'Kategorilere göre öğrenilen kelimeler' },
