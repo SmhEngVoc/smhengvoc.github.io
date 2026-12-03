@@ -687,6 +687,14 @@ code { background: #ecebf7; padding: 1px 6px; border-radius: 6px; font-size: .95
 .rv-pts { min-width: 34px; text-align: right; color: var(--bad); }
 .rv-row.ok .rv-pts { color: var(--ok); }
 
+/* ---------------------------------------------------------------- Uygulama olarak yükle */
+.install-box:empty { display: none; }
+.install-card { display: flex; align-items: center; gap: 12px; margin-top: 18px; padding: 12px 14px; border-radius: 14px; background: #fff; border: 1.5px dashed var(--brand); }
+.install-ico { font-size: 26px; }
+.install-card .btn { width: auto; }
+.install-btn { margin-top: 10px; width: 100%; }
+.install-steps { margin: 0 0 14px; padding-left: 20px; display: grid; gap: 8px; line-height: 1.4; }
+
 /* ---------------------------------------------------------------- Karanlık mod (açık modun renk karşılıkları) */
 :root[data-theme="dark"] { color-scheme: dark;
   --ink: #ecebf6; --ink-soft: #b7b9d4; --muted: #8f91ae; --brand: #4f53d6; --brand-2: #a9acff; --accent: #ffc53d;
@@ -925,6 +933,7 @@ code { background: #ecebf7; padding: 1px 6px; border-radius: 6px; font-size: .95
 :root[data-theme="dark"] .rv-row.ok .rv-no { background: #173a2e; color: #8be3b9; }
 :root[data-theme="dark"] .rv-pts { color: var(--bad); }
 :root[data-theme="dark"] .rv-row.ok .rv-pts { color: var(--ok); }
+:root[data-theme="dark"] .install-card { border-radius: 14px; background: #1c1d3a; border: 1.5px dashed var(--brand); }
 :root[data-theme="dark"] .logo-mark { box-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
 :root[data-theme="dark"] #toast { background: #34366a; }
 .theme-btn { min-width: 44px; }
