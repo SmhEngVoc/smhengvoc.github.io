@@ -726,6 +726,58 @@ code { background: #ecebf7; padding: 1px 6px; border-radius: 6px; font-size: .95
 .profile-mail { margin: 4px 0 14px; }
 form.card + form.card { margin-top: 16px; }
 
+/* ---------------------------------------------------------------- Puanlar ve meydan okumalar */
+.pts-home:empty { display: none; }
+.pts-home { display: grid; gap: 10px; margin: 4px 0 12px; }
+.pts-card, .pts-chbox { width: 100%; display: grid; gap: 10px; padding: 14px; border-radius: 16px; border: 1px solid var(--line); background: #fff; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pts-card { background: linear-gradient(135deg, #fff8e6, #fff); border-color: #f0dfb0; }
+.pts-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pts-total { font-size: 26px; font-weight: 800; color: #b8860b; }
+.pts-total.big { font-size: 34px; text-align: center; margin-bottom: 12px; }
+.pts-side { text-align: right; font-weight: 600; }
+.pts-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; }
+.pts-bar { height: 8px; border-radius: 99px; background: #eceae3; overflow: hidden; margin-top: 6px; }
+.pts-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #f0b429, #e08e0b); border-radius: 99px; transition: width .4s; }
+.pts-ms { color: var(--ink-soft); }
+.pts-warn { padding: 10px 12px; border-radius: 12px; background: #fff4e5; color: #8a4b00; font-size: 14px; line-height: 1.4; }
+.pts-warn.small { padding: 6px 10px; font-size: 13px; margin-top: 6px; }
+.pts-ch + .pts-ch, .pts-ch + .pts-new { border-top: 1px solid var(--line); padding-top: 10px; }
+.pts-new b { color: var(--brand); }
+.ok-text { color: var(--ok); }
+.pts-earned { margin-top: 14px; text-align: center; min-height: 24px; }
+.pts-chip { display: inline-block; padding: 6px 14px; border-radius: 999px; background: #fff1c9; color: #8a5a00; font-weight: 800; font-size: 18px; }
+.pts-summary { margin-bottom: 12px; }
+.badge-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.ms-badge { display: grid; justify-items: center; gap: 2px; padding: 12px 6px; border-radius: 14px; background: #fff; border: 1px solid var(--line); text-align: center; opacity: .55; }
+.ms-badge.on { opacity: 1; border-color: #f0dfb0; background: #fffaf0; }
+.ms-ico { font-size: 28px; }
+.pts-rules ul { margin: 10px 0 0; padding-left: 18px; display: grid; gap: 6px; line-height: 1.4; }
+.pts-rules summary { cursor: pointer; font-weight: 600; }
+.pts-log { padding: 6px 14px; }
+.pts-log-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; }
+.pts-log-row + .pts-log-row { border-top: 1px solid var(--line); }
+.pts-log-ico { font-size: 20px; }
+.ch-list { display: grid; gap: 10px; }
+.ch-card { display: grid; gap: 8px; }
+.ch-card.invite { border: 2px solid var(--brand); margin-bottom: 8px; }
+.ch-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.ch-mine { font-size: 20px; color: #b8860b; }
+.ch-ok { color: var(--ok); font-weight: 600; font-size: 14px; }
+.ch-actions { display: flex; gap: 8px; }
+.ch-actions .btn { width: auto; }
+.ch-card.ended summary { display: flex; justify-content: space-between; gap: 10px; cursor: pointer; font-weight: 600; }
+.ch-results { display: grid; margin-top: 8px; }
+.ch-res { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); }
+.ch-res.me { font-weight: 700; }
+.ch-rank { width: 28px; text-align: center; }
+.ch-reach { width: 18px; color: var(--ok); }
+.ch-new, .ch-join { margin-top: 16px; }
+.ch-new .chips { margin: -6px 0 12px; }
+.ch-join-row { display: flex; gap: 8px; }
+.ch-join-row .btn { width: auto; }
+.ch-admin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.ch-admin-form .btn { width: auto; }
+
 /* ---------------------------------------------------------------- Karanlık mod (açık modun renk karşılıkları) */
 :root[data-theme="dark"] { color-scheme: dark;
   --ink: #ecebf6; --ink-soft: #b7b9d4; --muted: #8f91ae; --brand: #4f53d6; --brand-2: #a9acff; --accent: #ffc53d;
@@ -980,3 +1032,12 @@ form.card + form.card { margin-top: 16px; }
 :root[data-theme="dark"] .logo-mark { box-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
 :root[data-theme="dark"] #toast { background: #34366a; }
 .theme-btn { min-width: 44px; }
+
+:root[data-theme="dark"] .pts-card, :root[data-theme="dark"] .pts-chbox, :root[data-theme="dark"] .ms-badge { background: #1c1d3a; border-color: var(--line); }
+:root[data-theme="dark"] .pts-card { background: linear-gradient(135deg, #2e2a1c, #1c1d3a); border-color: #4a4128; }
+:root[data-theme="dark"] .pts-total, :root[data-theme="dark"] .ch-mine { color: #f3c552; }
+:root[data-theme="dark"] .pts-bar { background: #2c2e52; }
+:root[data-theme="dark"] .pts-warn { background: #3a2c17; color: #ffcf8a; }
+:root[data-theme="dark"] .pts-chip { background: #3a321a; color: #f3c552; }
+:root[data-theme="dark"] .ms-badge.on { background: #2e2a1c; border-color: #4a4128; }
+:root[data-theme="dark"] .pts-new b { color: var(--brand-2); }
