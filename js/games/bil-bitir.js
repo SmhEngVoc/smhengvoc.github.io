@@ -100,6 +100,7 @@ async function play(cfg, words, data, me, rs = null) {
     const left = timeUp ? deck.length : 0;
     resultView({
       title: GAME.title,
+      award: { me, game: GAME.id, total: stats.correct + stats.wrong + left, correct: stats.correct },
       stats: {
         emoji: left ? '⏰' : '🏆',
         headline: left ? `Süre doldu! Destede ${left} kelime kaldı.` : `Desteyi ${fmtTime(gameNow() - t0)} içinde bitirdin!`,
