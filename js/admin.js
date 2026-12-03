@@ -58,13 +58,13 @@ export async function adminScreen() {
 }
 
 function render() {
-  ({ kelimeler: wordsTab, kategoriler: categoriesTab, cumleler: sentencesTab, havuz: poolTab, excel: excelTab, geribildirim: feedbackTab, yoneticiler: adminsTab, kullanicilar: usersTab })[state.tab]();
+  ({ kelimeler: wordsTab, kategoriler: categoriesTab, cumleler: sentencesTab, havuz: poolTab, excel: excelTab, geribildirim: feedbackTab, yoneticiler: adminsTab, kullanicilar: usersTab, meydan: challengesTab })[state.tab]();
 }
 
 function shell(...content) {
   const tabs = [['kelimeler', 'Kelimeler'], ['kategoriler', 'Kategoriler'], ['cumleler', 'Cümleler'],
     ['havuz', 'Edat / bağlaç havuzu'], ['excel', 'Excel ile yükle'],
-    ['geribildirim', state.pending ? `Geri bildirimler (${state.pending})` : 'Geri bildirimler'], ['yoneticiler', 'Yöneticiler'], ['kullanicilar', 'Kullanıcılar']];
+    ['geribildirim', state.pending ? `Geri bildirimler (${state.pending})` : 'Geri bildirimler'], ['yoneticiler', 'Yöneticiler'], ['kullanicilar', 'Kullanıcılar'], ['meydan', 'Meydan okumalar']];
   mount(
     h('div', { class: 'topbar' }, brand(),
       h('button', { class: 'btn ghost small', type: 'button', onclick: () => go('menu') }, '← Menü')),
@@ -959,6 +959,72 @@ const errText = (e) => {
   if (/SELF/.test(m)) return 'Kendini pasif yapamazsın.';
   return trError(e);
 };
+// ---------------------------------------------------------------- herkese açık meydan okumalar
+async function challengesTab() {
+  const list = h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Yükleniyor…'));
+  const pad = (n) => String(n).padStart(2, '0');
+  const local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const now = new Date(); now.setSeconds(0, 0);
+  // Varsayılan: bu pazartesi 00:00 – gelecek pazartesi 00:00
+  const mon = new Date(now); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+  const nextMon = new Date(mon); nextMon.setDate(mon.getDate() + 7);
+  const title = h('input', { type: 'text', maxlength: 60, value: 'Haftalık meydan okuma', 'aria-label': 'Başlık' });
+  const target = h('input', { type: 'number', min: 10, max: 100000, value: 500, 'aria-label': 'Hedef puan' });
+  const bonus = h('input', { type: 'number', min: 0, max: 1000, value: 50, 'aria-label': 'Bonus puan' });
+  const starts = h('input', { type: 'datetime-local', value: local(mon), 'aria-label': 'Başlangıç' });
+  const ends = h('input', { type: 'datetime-local', value: local(nextMon), 'aria-label': 'Bitiş' });
+  const add = h('button', { class: 'btn small', type: 'submit' }, 'Herkese aç');
+  const fieldRow = (label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
+  shell(
+    h('p', { class: 'muted' }, 'Herkese açık meydan okumalar tüm üyelerin ana sayfasında görünür. Katılanlar süre bitene kadar sadece kendi puanını görür; bitince sonuçlar açılır. Hedefe ulaşan bonus puan alır.'),
+    h('form', {
+      class: 'card ch-admin-form', onsubmit: (e) => {
+        e.preventDefault();
+        busy(add, async () => {
+          const { error } = await sb.rpc('admin_challenge_create', {
+            p_title: title.value, p_target: Number(target.value), p_bonus: Number(bonus.value),
+            p_starts: new Date(starts.value).toISOString(), p_ends: new Date(ends.value).toISOString(),
+          });
+          if (error) {
+            const m = error.message || '';
+            return toast(m.includes('BAD_DATES') ? 'Bitiş, başlangıçtan ve şu andan sonra olmalı.' : m.includes('BAD_TARGET') ? 'Hedef 10 ile 100.000 arasında olmalı.' : trError(error), 5000);
+          }
+          toast('Meydan okuma herkese açıldı.');
+          challengesTab();
+        });
+      },
+    },
+      h('h3', { style: 'margin:0 0 10px' }, 'Yeni meydan okuma'),
+      fieldRow('Başlık', title),
+      h('div', { class: 'ch-admin-grid' }, fieldRow('Hedef puan', target), fieldRow('Bonus puan', bonus),
+        fieldRow('Başlangıç', starts), fieldRow('Bitiş', ends)),
+      add),
+    list,
+  );
+  const { data, error } = await sb.rpc('admin_challenges');
+  if (error) return list.replaceChildren(message('error', trError(error)));
+  if (!data.length) return list.replaceChildren(h('p', { class: 'muted' }, 'Henüz herkese açık meydan okuma yok.'));
+  const when = (t) => new Date(t).toLocaleString('tr', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  list.replaceChildren(...data.map((c) => {
+    const st = new Date(c.ends_at) <= new Date() ? 'Bitti' : new Date(c.starts_at) > new Date() ? 'Başlamadı' : 'Devam ediyor';
+    return h('div', { class: 'admin-row' },
+      h('div', { class: 'grow' },
+        h('b', {}, c.title), h('span', { class: 'chip soft' }, st),
+        h('div', { class: 'muted small' }, `${when(c.starts_at)} – ${when(c.ends_at)} · hedef ${c.target} ⭐ · bonus +${c.bonus} · ${c.members} katılımcı`
+          + (c.reached != null ? ` · ${c.reached} kişi hedefe ulaştı` : '') + ` · kod ${c.code}`)),
+      h('button', {
+        class: 'btn ghost small', type: 'button',
+        onclick: async () => {
+          if (!(await confirmDialog(`"${c.title}" silinsin mi? Katılımcıların listesinden de kalkar (kazanılmış bonuslar kalır).`, 'Sil'))) return;
+          const { error: err } = await sb.rpc('admin_challenge_delete', { p_id: c.id });
+          if (err) return toast(trError(err));
+          toast('Silindi.');
+          challengesTab();
+        },
+      }, 'Sil'));
+  }));
+}
+
 async function adminsTab() {
   const me = await getProfile();
   const list = h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Yükleniyor…'));
