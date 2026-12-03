@@ -20,12 +20,13 @@ sb.auth.onAuthStateChange((event, session) => {
 export async function getProfile() {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return null;
-  const { data } = await sb.from('profiles').select('is_admin').eq('id', user.id).maybeSingle();
+  const { data } = await sb.from('profiles').select('is_admin, nickname').eq('id', user.id).maybeSingle();
   return {
     id: user.id,
     email: user.email,
     isGuest: !!user.is_anonymous,
     isAdmin: !!data?.is_admin,
+    nickname: data?.nickname || '',
   };
 }
 
