@@ -403,6 +403,7 @@ function run(cfg, cw, nums, data, me, session, t0, rs) {
     const pct = Math.round((clean / cw.words.length) * 100);
     const showSolved = () => resultView({
       title: GAME.title,
+      award: { me, game: GAME.id, total: cw.words.length, correct: clean },
       stats: {
         emoji: !gaveUp && !hints ? '🏆' : pct >= 50 ? '👏' : '💪',
         headline: !gaveUp && !hints ? 'Kusursuz çözdün!' : !gaveUp ? 'Bulmaca tamam!' : 'Bir dahakine!',
