@@ -222,6 +222,59 @@ function run(cfg, cw, nums, data, me, session, t0, rs) {
     });
   };
   const grid = h('div', { class: 'cw-grid', style: `grid-template-columns: repeat(${cw.cols}, 1fr); --cols: ${cw.cols}` });
+  // Yakınlaştırma: sayfa değil sadece bulmaca büyür, klavye yerinde kalır (iki parmakla ya da − / + ile)
+  const ZKEY = 'mme.cw.zoom';
+  let zoom = 1;
+  try { zoom = Math.min(3, Math.max(1, Number(localStorage.getItem(ZKEY)) || 1)); } catch {}
+  const wrap = h('div', { class: 'cw-wrap' }, grid);
+  const zoomLabel = h('span', { class: 'cw-zoom-val' });
+  const setZoom = (z, cx, cy) => {
+    const old = zoom;
+    zoom = Math.round(Math.min(3, Math.max(1, z)) * 100) / 100;
+    // Parmakların (ya da ortanın) altındaki nokta yerinde kalsın
+    const rect = wrap.getBoundingClientRect();
+    const px = cx ?? rect.left + wrap.clientWidth / 2, py = cy ?? rect.top + wrap.clientHeight / 2;
+    const ox = wrap.scrollLeft + (px - rect.left), oy = wrap.scrollTop + (py - rect.top);
+    grid.style.setProperty('--z', zoom);
+    wrap.classList.toggle('zoomed', zoom > 1);
+    const k = zoom / old;
+    wrap.scrollLeft = ox * k - (px - rect.left);
+    wrap.scrollTop = oy * k - (py - rect.top);
+    zoomLabel.textContent = Math.round(zoom * 100) + '%';
+    try { localStorage.setItem(ZKEY, String(zoom)); } catch {}
+  };
+  const zoomBar = h('div', { class: 'cw-zoom', role: 'group', 'aria-label': 'Yakınlaştırma' },
+    h('button', { class: 'cw-zbtn', type: 'button', 'aria-label': 'Uzaklaştır', onclick: () => { setZoom(zoom - 0.25); scrollToSel(); } }, '−'),
+    zoomLabel,
+    h('button', { class: 'cw-zbtn', type: 'button', 'aria-label': 'Yakınlaştır', onclick: () => { setZoom(zoom + 0.25); scrollToSel(); } }, '+'));
+  // İki parmakla yakınlaştırma
+  const pts = new Map();
+  let pinch = null;
+  const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  const mid = () => { const [a, b] = [...pts.values()]; return [(a.x + b.x) / 2, (a.y + b.y) / 2]; };
+  wrap.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch') return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2) pinch = { d: dist(), z: zoom };
+  });
+  wrap.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && pts.size === 2) { e.preventDefault(); const [mx, my] = mid(); setZoom(pinch.z * (dist() / pinch.d), mx, my); }
+  });
+  const endPt = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; };
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => wrap.addEventListener(t, endPt));
+  // Ctrl + tekerlek (bilgisayarda dokunmatik yüzeyle yakınlaştırma)
+  wrap.addEventListener('wheel', (e) => { if (e.ctrlKey) { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.1 : 0.9), e.clientX, e.clientY); } }, { passive: false });
+  // Seçili kare yakınlaştırılmış bulmacada görünür kalsın
+  const scrollToSel = () => {
+    if (zoom <= 1 || !sel?.el) return;
+    const w = wrap.getBoundingClientRect(), c = sel.el.getBoundingClientRect();
+    if (c.left < w.left) wrap.scrollLeft -= w.left - c.left + 8;
+    else if (c.right > w.right) wrap.scrollLeft += c.right - w.right + 8;
+    if (c.top < w.top) wrap.scrollTop -= w.top - c.top + 8;
+    else if (c.bottom > w.bottom) wrap.scrollTop += c.bottom - w.bottom + 8;
+  };
   for (let r = 0; r < cw.rows; r++) {
     for (let c = 0; c < cw.cols; c++) {
       const x = cells.get(key(r, c));
@@ -286,6 +339,8 @@ function run(cfg, cw, nums, data, me, session, t0, rs) {
     down.replaceChildren(...cw.words.filter((p) => p.dir === D).sort((a, b) => a.num - b.num).map(item));
   };
   const isSolvedCell = (x) => Object.values(x.words).some((i) => cw.words[i].solved);
+  // Doğru çözülmüş kelimenin ya da ipucuyla açılmış harfin karesi kilitli: değiştirilemez, yazarken atlanır
+  const locked = (x) => x.given || isSolvedCell(x);
 
   function select(x, toggle) {
     if (!x || over) return;
@@ -293,6 +348,7 @@ function run(cfg, cw, nums, data, me, session, t0, rs) {
     else if (x.words[dir] == null) dir = x.words[A] != null ? A : D;
     sel = x;
     draw();
+    scrollToSel();
   }
   function toggleDir() {
     if (!sel || sel.words[A] == null || sel.words[D] == null) return;
@@ -305,6 +361,17 @@ function run(cfg, cw, nums, data, me, session, t0, rs) {
     const i = w.cells.indexOf(key(sel.r, sel.c));
     const j = i + delta;
     if (j >= 0 && j < w.cells.length) { sel = cells.get(w.cells[j]); draw(); }
+  };
+  // Kelimede verilen yönde, kilitli kareleri atlayarak bir sonraki boş/değiştirilebilir kare
+  const freeFrom = (delta, includeSelf) => {
+    const w = curWord();
+    if (!w) return null;
+    const i = w.cells.indexOf(key(sel.r, sel.c));
+    for (let j = includeSelf ? i : i + delta; j >= 0 && j < w.cells.length; j += delta) {
+      const x = cells.get(w.cells[j]);
+      if (!locked(x)) return x;
+    }
+    return null;
   };
   const move = (dr, dc) => {
     let r = sel.r + dr, c = sel.c + dc;
@@ -327,21 +394,31 @@ function run(cfg, cw, nums, data, me, session, t0, rs) {
   };
 
   const typeLetter = (ch) => {
-    if (!sel || over || sel.given) { if (sel?.given) step(1); return; }
+    if (!sel || over) return;
+    // Seçili kare kilitliyse kelimedeki sıradaki serbest kareye yaz
+    const target = freeFrom(1, true);
+    if (!target) { draw(); return; }
+    sel = target;
     sel.val = ch.toLowerCase(); sel.bad = false;
     checkWords();
     save();
     if (over) return;
-    step(1);
+    const nxt = freeFrom(1, false);
+    if (nxt) sel = nxt;
     draw();
+    scrollToSel();
   };
   const erase = () => {
     if (!sel || over) return;
-    if (!sel.val || sel.given) { step(-1); if (!sel.given) sel.val = ''; }
-    else sel.val = '';
+    if (!locked(sel) && sel.val) sel.val = '';
+    else {
+      const prev = freeFrom(-1, false);
+      if (prev) { sel = prev; sel.val = ''; }
+    }
     sel.bad = false;
     save();
     draw();
+    scrollToSel();
   };
 
   const onKey = (e) => {
@@ -371,8 +448,8 @@ function run(cfg, cw, nums, data, me, session, t0, rs) {
   const reveal = (x) => { if (!x.given) { x.val = x.ans; x.given = true; x.bad = false; } };
   const hintBtn = h('button', { class: 'btn secondary small', type: 'button', onclick: () => {
     if (!sel || over) return toast('Önce bir kareye dokun.');
-    if (sel.given || sel.val === sel.ans) return step(1);
-    reveal(sel); hints++; checkWords(); save(); if (!over) { step(1); draw(); }
+    if (locked(sel) || sel.val === sel.ans) { const n = freeFrom(1, false); if (n) { sel = n; draw(); } return; }
+    reveal(sel); hints++; checkWords(); save(); if (!over) { const n = freeFrom(1, false); if (n) sel = n; draw(); }
   } }, '💡 Harf aç');
   const wordBtn = h('button', { class: 'btn secondary small', type: 'button', onclick: () => {
     const w = curWord();
@@ -439,7 +516,8 @@ function run(cfg, cw, nums, data, me, session, t0, rs) {
       h('div', { class: 'game-title' }, GAME.title),
       timer),
     clueBar,
-    h('div', { class: 'cw-wrap' }, grid),
+    zoomBar,
+    wrap,
     h('div', { class: 'cw-actions' }, hintBtn, wordBtn, checkBtn, endBtn),
     h('div', { class: 'cw-clues' },
       h('div', {}, h('h3', {}, 'Soldan sağa →'), across),
@@ -447,7 +525,14 @@ function run(cfg, cw, nums, data, me, session, t0, rs) {
     keyboard,
   );
   document.body.classList.add('cw-on');
-  const cleanup = setInterval(() => { if (!grid.isConnected) { document.body.classList.remove('cw-on'); clearInterval(cleanup); } }, 500);
+  setZoom(zoom);
+  // Oyun açıkken sayfanın kendisi yakınlaşmasın (yoksa klavye de büyür/kayar); bulmacanın kendi yakınlaştırması var
+  const vp = document.querySelector('meta[name=viewport]');
+  const vpOld = vp?.getAttribute('content');
+  if (vp) vp.setAttribute('content', vpOld + ', maximum-scale=1, user-scalable=no');
+  const cleanup = setInterval(() => {
+    if (!grid.isConnected) { document.body.classList.remove('cw-on'); if (vp) vp.setAttribute('content', vpOld); clearInterval(cleanup); }
+  }, 500);
   // İlk kelimeyi seç
   const first = ordered().find((p) => !p.solved) || ordered()[0];
   dir = first.dir;
