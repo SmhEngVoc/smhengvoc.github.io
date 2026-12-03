@@ -13,6 +13,7 @@ export const GAMES = [
   { id: 'zamana-karsi',   ico: '⏱️', name: 'Zamana Karşı',        desc: 'Süre bitmeden en çok kelimeyi bil.', ready: true },
   { id: 'a-dan-z',        ico: '🔤', name: "A'dan Z'ye",          desc: 'Her harften bir kelime.', ready: true },
   { id: 'hizli-test',     ico: '⚡', name: 'Hızlı Test',          desc: 'Her kelime bir kez, hızlıca.', ready: true },
+  { id: 'surpriz-test',   ico: '🔀', name: 'Sürpriz Test',        desc: 'Her soru başka yönden: EN→TR, TR→EN, açıklama…', ready: true },
   { id: 'kayip-harfler',  ico: '🧩', name: 'Kayıp Harfler',       desc: 'Eksik harfleri tamamla.', ready: true },
   { id: 'cumle',          ico: '✍️', name: 'Cümle Tamamlama',     desc: 'Boşluğa doğru kelimeyi koy.', ready: true },
   { id: 'dinle-yaz',      ico: '🎧', name: 'Dinle ve Yaz',        desc: 'Duyduğun kelimeyi yaz.', ready: true },
@@ -32,6 +33,7 @@ const PRIVATE = {
   admin: async (p) => (await import('./admin.js')).adminScreen(p),
   // Oyunlar da açıldıklarında yüklenir
   'hizli-test': async (p) => (await import('./games/hizli-test.js')).hizliTestScreen(p),
+  'surpriz-test': async (p) => (await import('./games/surpriz-test.js')).surprizTestScreen(p),
   'kelime-testi': async (p) => (await import('./games/kelime-testi.js')).kelimeTestiScreen(p),
   'bil-bitir': async (p) => (await import('./games/bil-bitir.js')).bilBitirScreen(p),
   'zamana-karsi': async (p) => (await import('./games/zamana-karsi.js')).zamanaKarsiScreen(p),
