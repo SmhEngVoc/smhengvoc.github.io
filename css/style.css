@@ -954,7 +954,9 @@ body.ex-on .fb-fab { display: none; }
 .ex-stat summary::-webkit-details-marker { display: none; }
 .ex-stat-nums { text-align: right; display: grid; gap: 2px; }
 .ex-stat-score { font-size: 22px; color: var(--brand); }
-.ex-stat .btn { width: auto; margin-top: 10px; }
+.ex-stat .btn { width: auto; }
+.ex-stat-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.ex-stat .ex-del { color: var(--bad); margin-left: auto; }
 
 /* ---------------------------------------------------------------- Karanlık mod (açık modun renk karşılıkları) */
 :root[data-theme="dark"] { color-scheme: dark;
@@ -1237,3 +1239,4 @@ body.ex-on .fb-fab { display: none; }
 :root[data-theme="dark"] .ex-ins-tip { background: #23254a; }
 :root[data-theme="dark"] .lv-few { background: #2c2e52; }
 :root[data-theme="dark"] .ex-paused { background: #3a2c14; color: #ffcf7a; }
+:root[data-theme="dark"] .ex-stat .ex-del { color: #ff8a80; }
