@@ -201,6 +201,7 @@ function play(cfg, sentences, data, me, rs = null) {
     const pct = asked ? Math.round((correct / asked) * 100) : 0;
     resultView({
       title: GAME.title,
+      award: { me, game: GAME.id, total: asked, correct },
       stats: {
         emoji: pct >= 80 ? '🏆' : pct >= 50 ? '👏' : '💪',
         headline: pct >= 80 ? 'Harika!' : pct >= 50 ? 'Güzel gidiyor!' : 'Pratik yaptıkça gelişeceksin!',
