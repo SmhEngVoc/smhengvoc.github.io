@@ -52,6 +52,7 @@ async function play(cfg, words, data, me, rs = null) {
     const pct = Math.round((correct / Math.max(1, words.length - skipped)) * 100); // hata bildirilenler sayılmaz
     resultView({
       title: GAME.title,
+      award: { me, game: GAME.id, total: words.length - skipped, correct },
       stats: {
         emoji: pct >= 80 ? '🏆' : pct >= 50 ? '👏' : '💪',
         headline: pct >= 80 ? 'Çok hızlısın!' : pct >= 50 ? 'Güzel gidiyor!' : 'Pratik yaptıkça gelişeceksin!',
