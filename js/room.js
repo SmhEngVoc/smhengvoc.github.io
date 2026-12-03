@@ -33,7 +33,6 @@ const ERR = {
   NOT_HOST: 'Oyunu sadece odayı kuran başlatabilir.',
   NOT_IN_ROOM: 'Bu odada değilsin.',
   TIME_UP: 'Süre doldu, cevabın sayılmadı.',
-  ALREADY_ANSWERED: 'Bu soruyu zaten cevapladın.',
 };
 const errText = (e) => {
   const code = Object.keys(ERR).find((k) => (e?.message || '').includes(k));
@@ -301,35 +300,38 @@ function run(code, me, first) {
     const bar = h('div', { class: 'tbar-in' });
     const secs = h('span', { class: 'timer' });
     const status = h('div', { class: 'room-status' });
-    let sent = !!q.mine;
     const upd = () => {
       const left = Math.max(0, end - now());
       bar.style.width = (100 * left / (st.q_seconds * 1000)) + '%';
       bar.classList.toggle('urgent', left < 4000);
       secs.textContent = Math.ceil(left / 1000) + ' sn';
+      if (left <= 0) ui.lock();
       if (!bar.isConnected || left <= 0) clearInterval(t);
     };
     const t = setInterval(upd, 100);
 
-    // Doğru / yanlış oyun sonunda gösterilir; burada sadece cevabın alındığı yazar
+    // Doğru / yanlış oyun sonunda gösterilir. Süre bitene kadar cevap değiştirilebilir; son cevap sayılır.
     const showResult = () => {
       status.className = 'room-status';
-      status.replaceChildren(h('b', {}, '✓ Cevabın alındı'), h('span', { class: 'muted' }, ' · Sonuçlar oyunun sonunda'));
+      status.replaceChildren(h('b', {}, '✓ Cevabın alındı'), h('span', { class: 'muted' }, ' · Süre bitene kadar değiştirebilirsin'));
     };
+    let sending = false, queued = null, last = q.mine?.answer ?? null;
     const submit = async (answer) => {
-      if (sent) return;
-      sent = true;
-      lock();
+      if (answer === last && !sending) return showResult();
+      if (sending) { queued = answer; return; }
+      sending = true;
       status.className = 'room-status'; status.textContent = 'Gönderiliyor…';
       try {
         await rpc('room_answer', { p_code: code, p_idx: i, p_answer: answer });
+        last = answer;
         showResult();
       } catch (e) { status.className = 'room-status bad'; status.textContent = errText(e); }
+      sending = false;
+      if (queued !== null && queued !== last) { const a = queued; queued = null; submit(a); } else queued = null;
     };
 
     const ui = answerUI(p, submit);
-    const lock = ui.lock;
-    if (q.mine) { lock(); ui.restore?.(q.mine.answer); showResult(); }
+    if (q.mine) { ui.restore?.(q.mine.answer); showResult(); }
 
     const [ico, name] = MODES[p.kind];
     show(
@@ -428,7 +430,7 @@ function answerUI(p, submit) {
     const btns = p.options.map((text) => {
       const b = h('button', { type: 'button', class: 'option' }, h('span', { class: 'opt-text' }, text));
       b.addEventListener('click', () => {
-        b.classList.add('picked');
+        btns.forEach((x) => x.classList.toggle('picked', x === b));
         submit(text);
       });
       return b;
@@ -447,7 +449,7 @@ function answerUI(p, submit) {
   if (p.kind === 'dogru_yanlis') {
     const yes = h('button', { type: 'button', class: 'tf-btn yes' }, '✓', h('small', {}, 'Doğru'));
     const no = h('button', { type: 'button', class: 'tf-btn no' }, '✗', h('small', {}, 'Yanlış'));
-    const go2 = (b, v) => { b.classList.add('picked'); submit(v); };
+    const go2 = (b, v) => { yes.classList.toggle('picked', b === yes); no.classList.toggle('picked', b === no); submit(v); };
     yes.addEventListener('click', () => go2(yes, 'dogru'));
     no.addEventListener('click', () => go2(no, 'yanlis'));
     lockers.push(() => { yes.disabled = no.disabled = true; });
@@ -482,11 +484,14 @@ function answerUI(p, submit) {
   };
   input.addEventListener('input', draw);
   const send = h('button', { class: 'btn', type: 'submit' }, 'Gönder');
+  input.addEventListener('input', () => { if (sentOnce) send.textContent = 'Güncelle'; });
+  let sentOnce = false;
   lockers.push(() => { input.disabled = send.disabled = true; });
   const form = h('form', {
     class: 'type-form', onsubmit: (e) => {
       e.preventDefault();
       if (!input.value.trim()) return;
+      sentOnce = true; send.textContent = 'Gönderildi ✓';
       submit(norm(input.value));
     },
   }, input, send);
@@ -498,8 +503,8 @@ function answerUI(p, submit) {
         h('button', { class: 'listen', type: 'button', onclick: () => speak(p.say, 'en') }, '🔊', h('small', {}, 'Dinle')))];
   return {
     prompt, lock,
-    body: h('div', {}, boxes, form, h('p', { class: 'muted center small' }, 'Tek hakkın var. Gönder\'e basınca cevabın kilitlenir.')),
-    restore: (ans) => { input.value = ans; draw(); },
+    body: h('div', {}, boxes, form, h('p', { class: 'muted center small' }, 'Süre bitene kadar cevabını değiştirip tekrar gönderebilirsin; son gönderdiğin sayılır.')),
+    restore: (ans) => { input.value = ans; sentOnce = true; send.textContent = 'Gönderildi ✓'; draw(); },
     onShow: () => { if (p.kind === 'dinle') setTimeout(() => speak(p.say, 'en'), 300); input.focus(); },
   };
 }
