@@ -632,8 +632,12 @@ code { background: #ecebf7; padding: 1px 6px; border-radius: 6px; font-size: .95
 .cw-clue { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 12px; margin-bottom: 10px; border-radius: 12px; background: #eceefe; font-size: 15px; line-height: 1.35; }
 .cw-clue-num { font-weight: 800; color: var(--brand); white-space: nowrap; }
 .cw-clue-text { flex: 1; overflow-wrap: anywhere; }
-.cw-wrap { display: flex; justify-content: center; margin-bottom: 12px; }
-.cw-grid { display: grid; gap: 2px; width: min(100%, calc(var(--cols) * 40px)); user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.cw-wrap { margin-bottom: 12px; overflow: auto; max-height: 62vh; touch-action: pan-x pan-y; overscroll-behavior: contain; border-radius: 10px; }
+.cw-wrap.zoomed { background: rgba(43, 45, 110, .04); padding: 4px; }
+.cw-grid { --z: 1; display: grid; gap: 2px; margin: 0 auto; width: calc(min(100%, var(--cols) * 40px) * var(--z)); user-select: none; -webkit-user-select: none; touch-action: pan-x pan-y; }
+.cw-zoom { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin: -4px 0 6px; }
+.cw-zbtn { width: 34px; height: 34px; border-radius: 10px; border: 1.5px solid var(--line); background: #fff; color: inherit; font: inherit; font-size: 20px; font-weight: 700; line-height: 1; cursor: pointer; padding: 0; }
+.cw-zoom-val { min-width: 44px; text-align: center; font-size: 13px; color: var(--muted); font-weight: 600; }
 .cw-void { aspect-ratio: 1; }
 .cw-cell { position: relative; aspect-ratio: 1; background: #fff; border: 1.5px solid #c9c7f0; border-radius: 4px; display: grid; place-items: center; cursor: pointer; }
 .cw-cell.word { background: #eceefe; }
@@ -643,7 +647,8 @@ code { background: #ecebf7; padding: 1px 6px; border-radius: 6px; font-size: .95
 .cw-cell.given .cw-ch { color: var(--brand); }
 .cw-cell.bad .cw-ch { color: var(--bad); }
 .cw-cell.missed { background: #fdeceb; border-color: var(--bad); }
-.cw-ch { font-weight: 800; font-size: clamp(12px, calc(70vw / var(--cols, 10)), 20px); text-transform: uppercase; }
+.cw-ch { font-weight: 800; font-size: calc(clamp(12px, calc(70vw / var(--cols, 10)), 20px) * var(--z, 1)); text-transform: uppercase; }
+.cw-num { font-size: calc(8px * var(--z, 1)) !important; }
 .cw-num { position: absolute; top: 1px; left: 2px; font-size: 8px; font-weight: 700; color: var(--muted); line-height: 1; }
 .cw-clue { position: sticky; top: 0; z-index: 3; box-shadow: 0 2px 8px rgba(20, 20, 60, .08); }
 /* Ekran klavyesi: dokunmatik cihazlarda altta sabit, bilgisayarda gizli */
@@ -651,6 +656,7 @@ code { background: #ecebf7; padding: 1px 6px; border-radius: 6px; font-size: .95
 @media (pointer: coarse) {
   .cw-kb { display: grid; gap: 6px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 8px 4px calc(8px + env(safe-area-inset-bottom)); background: #ecebf7; border-top: 1px solid var(--line); user-select: none; -webkit-user-select: none; touch-action: manipulation; }
   body.cw-on #app { padding-bottom: 230px; }
+  body.cw-on .cw-wrap { max-height: max(220px, calc(100dvh - 400px)); }
   body.cw-on .fb-fab { display: none; }
 }
 .cw-kb-row { display: flex; justify-content: center; gap: 4px; }
@@ -1041,3 +1047,5 @@ form.card + form.card { margin-top: 16px; }
 :root[data-theme="dark"] .pts-chip { background: #3a321a; color: #f3c552; }
 :root[data-theme="dark"] .ms-badge.on { background: #2e2a1c; border-color: #4a4128; }
 :root[data-theme="dark"] .pts-new b { color: var(--brand-2); }
+:root[data-theme="dark"] .cw-zbtn { background: #1c1d3a; border-color: var(--line); }
+:root[data-theme="dark"] .cw-wrap.zoomed { background: rgba(255, 255, 255, .03); }
