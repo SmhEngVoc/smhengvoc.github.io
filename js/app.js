@@ -20,6 +20,7 @@ export const GAMES = [
   { id: 'dogru-yanlis',   ico: '✅', name: 'Doğru mu Yanlış mı?', desc: 'Eşleşme doğru mu, hızlı karar ver.', ready: true },
   { id: 'bulmaca',        ico: '🧠', name: 'Çengel Bulmaca',      desc: 'Kesişen İngilizce kelimelerle bulmacayı çöz.', ready: true },
   { id: 'karisik',        ico: '🎲', name: 'Karışık',             desc: 'Her soru rastgele: test, cümle ya da dinleme.', ready: true },
+  { id: 'denemeler',      ico: '📄', name: 'Denemeler',           desc: 'YDS, YÖKDİL ve kelime denemelerini PDF üzerinde çöz; bölüm bölüm sonuç al.', memberOnly: true, wide: true, ready: true },
   { id: 'gunun-tekrari',  ico: '📅', name: 'Günün Tekrarı',       desc: 'Unutmak üzere olduğun kelimeler.', memberOnly: true, wide: true, ready: true },
   { id: 'oda',            ico: '👥', name: 'Birlikte Oyna',       desc: 'Oda kur ya da koda katıl, arkadaşlarınla aynı anda yarış.', memberOnly: true, wide: true, ready: true },
 ];
@@ -45,6 +46,10 @@ const PRIVATE = {
   ilerleme: async () => (await import('./progress.js')).progressScreen(),
   profil: async () => (await import('./profile.js')).profileScreen(),
   puanlar: async () => (await import('./rewards.js')).pointsScreen(),
+  denemeler: async () => (await import('./exam.js')).examsScreen(),
+  'deneme-coz': async (p) => (await import('./exam.js')).examSolveScreen(p),
+  'deneme-sonuc': async (p) => (await import('./exam.js')).examResultScreen(p),
+  'deneme-istatistik': async () => (await import('./exam.js')).examStatsScreen(),
   meydan: async () => (await import('./rewards.js')).challengesScreen(),
   'gunun-tekrari': async (p) => (await import('./games/gunun-tekrari.js')).gununTekrariScreen(p),
   karisik: async (p) => (await import('./games/karisik.js')).karisikScreen(p),
