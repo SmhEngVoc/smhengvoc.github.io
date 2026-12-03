@@ -434,7 +434,7 @@ async function resultView(r, extra = {}) {
     h('div', { class: 'menu-actions' },
       dl,
       h('button', { class: 'btn', type: 'button', onclick: () => go('denemeler') }, 'Denemelere dön'),
-      h('button', { class: 'btn secondary', type: 'button', onclick: () => go('deneme-istatistik') }, '📊 Deneme istatistiklerim')),
+      h('button', { class: 'btn secondary', type: 'button', onclick: () => go('deneme-istatistik') }, '🎯 Genel durumum ve istatistikler')),
     extra.fresh && extra.strokes?.size ? h('p', { class: 'muted small center' }, 'Kalem çizimlerin sadece bu ekranda duruyor; saklamak istersen şimdi indir.') : null,
   );
 }
@@ -477,6 +477,93 @@ export async function examResultScreen(p) {
   catch (e) { mount(gameTop('Deneme sonucu'), message('error', errText(e))); }
 }
 
+// ================================================================ genel durum analizi
+// Bölüm adından türünü tanı (sıra önemli: özelden genele)
+const SKILLS = [
+  [/paragraf tamamlama/, 'Paragraf tamamlama', 'Boşluktan önceki ve sonraki cümleye bak; zamirler (this, they, such) ve bağlaçlar (however, therefore) hangi cümlenin geleceğini ele verir.', []],
+  [/anlam[ıi] bozan|ak[ıi][şs][ıi] bozan|ilgisiz/, 'Anlamı bozan cümle', 'Paragrafın ana fikrini tek cümleyle özetle; konudan sapan, başka bir kişi, zaman ya da fikre geçen cümleyi ara.', []],
+  [/yak[ıi]n anlam/, 'Yakın anlamlı cümle', 'Önce zamanı, olumlu/olumsuz yapıyı ve kesinlik derecesini (may, must, only, hardly) kontrol et; bunlara uymayan şıkları ele.', []],
+  [/diyalog/, 'Diyalog tamamlama', 'Boşluktan sonra gelen konuşmaya bak: karşı taraf soru mu soruyor, itiraz mı ediyor, onaylıyor mu? Ona uyan tepkiyi seç.', []],
+  [/[çc]eviri|translation/, 'Çeviri', 'Önce ana yüklemi ve zamanı bul, sonra yan cümleleri eşleştir. Fazladan bilgi ekleyen ya da bir parçayı atlayan şıkları ele.', []],
+  [/c[üu]mle tamamlama/, 'Cümle tamamlama', 'Bağlaçlara (although, unless, so that) ve iki yarının zaman uyumuna odaklan; aradaki anlam ilişkisini (zıtlık, sebep, amaç) kur.', [['cumle', '✍️ Cümle Tamamlama']]],
+  [/cloze/, 'Cloze test', 'Boşluğa gelen kelimenin hem cümlenin dilbilgisine hem paragrafın akışına uyduğunu kontrol et; edat ve bağlaç sorularına ağırlık ver.', [['cumle', '✍️ Cümle Tamamlama']]],
+  [/bo[şs]luk doldurma/, 'Kelime ve dilbilgisi', 'Bu bölüm kelime ve dilbilgisi karışık. Eksik kelimeleri her gün tekrar et; zamanlar, edatlar ve bağlaçlarda kural tablosu çıkar.', [['gunun-tekrari', '📅 Günün Tekrarı'], ['cumle', '✍️ Cümle Tamamlama']]],
+  [/dilbilgisi|gramer|grammar|tense|edat|ba[ğg]la[çc]/, 'Dilbilgisi', 'Zamanlar, edatlar, bağlaçlar ve sıfat/zarf cümleciklerinden hangisinde yanıldığına bak; o konunun kurallarını örnek cümlelerle tekrar et.', [['cumle', '✍️ Cümle Tamamlama']]],
+  [/kelime|vocab|phrasal/, 'Kelime', 'Kelime bilgisi bütün bölümleri etkiler. Her gün tekrar yap; yanlış yaptığın kelimeleri kartlarla çalış.', [['gunun-tekrari', '📅 Günün Tekrarı'], ['kelime-testi', '📝 Kelime Testi'], ['surpriz-test', '🔀 Sürpriz Test']]],
+  [/paragraf|okuma|reading/, 'Paragraf', 'Önce soruyu oku, sonra metinde ilgili yeri tara. Her gün kısa bir İngilizce metin okumak hız ve anlama kazandırır.', []],
+];
+const skillOf = (name) => {
+  const n = (name || '').toLocaleLowerCase('tr');
+  const m = SKILLS.find(([re]) => re.test(n));
+  return m ? { tip: m[2], games: m[3] } : { tip: 'Bu bölümdeki yanlışlarını "Soru soru gör" ile tek tek incele; hangi soru tipinde yanıldığını not et.', games: [] };
+};
+const LEVELS = [[75, 'Güçlü', 'lv-good'], [55, 'İyi', 'lv-ok'], [35, 'Geliştirilmeli', 'lv-mid'], [0, 'Zayıf', 'lv-low']];
+const levelOf = (p) => LEVELS.find(([min]) => p >= min);
+
+function examInsights(list) {
+  // list: en yeni en başta
+  const secs = new Map();
+  let blank = 0, total = 0, overRuns = 0, downRuns = 0;
+  list.forEach((x, idx) => {
+    total += x.correct + x.wrong + x.blank; blank += x.blank;
+    if (x.timer === 'down') { downRuns++; if (x.overtime_s > 60) overRuns++; }
+    for (const s of x.sections || []) {
+      const key = (s.name || '').trim().toLocaleLowerCase('tr');
+      if (!key) continue;
+      const q = s.correct + s.wrong + s.blank;
+      if (!q) continue;
+      const g = secs.get(key) || { name: s.name.trim(), c: 0, w: 0, b: 0, runs: [] };
+      g.c += s.correct; g.w += s.wrong; g.b += s.blank;
+      g.runs.push({ idx, p: (s.correct / q) * 100 });
+      secs.set(key, g);
+    }
+  });
+  const rows = [...secs.values()].map((g) => {
+    const q = g.c + g.w + g.b, p = (g.c / q) * 100;
+    let trend = 0;
+    if (g.runs.length >= 2) {
+      const last = g.runs[0].p, prev = g.runs.slice(1).reduce((a, r) => a + r.p, 0) / (g.runs.length - 1);
+      trend = last - prev >= 10 ? 1 : prev - last >= 10 ? -1 : 0;
+    }
+    return { ...g, q, p, trend, lv: levelOf(p), few: q < 5 };
+  }).sort((a, b) => a.p - b.p);
+  if (!rows.length) return null;
+
+  const weak = rows.filter((r) => !r.few && r.p < 55).slice(0, 3);
+  const focus = weak.length ? weak : rows.filter((r) => !r.few && r.p < 75).slice(0, 1);
+  const general = [];
+  if (total && blank / total > 0.2) general.push('Soruların %' + Math.round((blank / total) * 100) + '\'ini boş bırakıyorsun. Yanlışlar doğruyu götürmüyorsa (YDS ve YÖKDİL\'de götürmüyor) en mantıklı şıkkı işaretlemek puanını artırır.');
+  if (downRuns && overRuns / downRuns >= 0.5) general.push('Geri sayımlı denemelerin çoğunda süreyi aştın. Paragraf sorularını sona bırakmayı, takıldığın soruyu işaretleyip geçmeyi dene.');
+  const wrongHeavy = rows.filter((r) => !r.few && r.w > r.c);
+  if (wrongHeavy.length) general.push(wrongHeavy.map((r) => r.name).join(', ') + ' bölümünde yanlışların doğrularından fazla; bu sorularda acele ediyor ya da bir kuralı yanlış biliyor olabilirsin.');
+  const up = rows.filter((r) => r.trend > 0).map((r) => r.name);
+  if (up.length) general.push('👏 Son denemende ' + up.join(', ') + ' bölümünde öncekilere göre ilerleme var.');
+  if (list.length < 3) general.push('Analiz ' + list.length + ' denemeye dayanıyor; daha çok deneme çözdükçe sonuçlar netleşir.');
+
+  return h('div', { class: 'card ex-ins' },
+    h('h3', {}, '🎯 Genel durumum'),
+    h('p', { class: 'muted small' }, `${list.length} denemedeki bütün bölümler birleştirildi. Başarı = doğru / soru sayısı.`),
+    h('div', { class: 'ex-ins-table' }, rows.map((r) => h('div', { class: 'ex-ins-row' },
+      h('div', { class: 'ex-ins-name' }, h('b', {}, r.name),
+        h('span', { class: 'muted small' }, ` · ${r.q} soru · ${r.c}D ${r.w}Y ${r.b}B`)),
+      h('div', { class: 'ex-ins-bar' }, h('i', { class: r.lv[2], style: `width:${Math.max(2, r.p)}%` })),
+      h('div', { class: 'ex-ins-val' }, h('b', {}, '%' + Math.round(r.p)),
+        r.trend ? h('span', { class: r.trend > 0 ? 'ok-text' : 'bad-text', title: r.trend > 0 ? 'Son denemende yükseldi' : 'Son denemende düştü' }, r.trend > 0 ? ' ↑' : ' ↓') : null),
+      h('span', { class: 'ex-lv ' + (r.few ? 'lv-few' : r.lv[2]) }, r.few ? 'Az veri' : r.lv[1])))),
+    focus.length ? h('div', { class: 'ex-ins-focus' },
+      h('h4', {}, weak.length ? 'Öncelikle çalışman gerekenler' : 'Bir sonraki adım'),
+      focus.map((r) => {
+        const sk = skillOf(r.name);
+        return h('div', { class: 'ex-ins-tip' },
+          h('b', {}, `${r.name} (%${Math.round(r.p)})`),
+          h('p', {}, sk.tip),
+          sk.games.length ? h('div', { class: 'ex-ins-games' }, sk.games.map(([id, label]) =>
+            h('button', { class: 'btn small secondary', type: 'button', onclick: () => go(id) }, label))) : null);
+      }))
+      : h('p', { class: 'ok-text' }, '🌟 Bütün bölümlerde güçlüsün. Daha zor denemelerle kendini zorlayabilirsin.'),
+    general.length ? h('ul', { class: 'ex-ins-general' }, general.map((t) => h('li', {}, t))) : null);
+}
+
 // ================================================================ istatistikler
 export async function examStatsScreen() {
   const me = await getProfile();
@@ -491,6 +578,8 @@ export async function examStatsScreen() {
   [...list].reverse().forEach((x) => { const k = (order.get('c' + x.exam_id) || 0) + 1; order.set('c' + x.exam_id, k); order.set(x.id, k); });
   mount(
     gameTop('Deneme istatistiklerim'),
+    list.length ? examInsights(list) : null,
+    list.length ? h('h3', { class: 'ex-stats-title' }, 'Çözdüğün denemeler') : null,
     list.length ? h('div', { class: 'ex-stats' }, list.map((x) => h('details', { class: 'card ex-stat' },
       h('summary', {},
         h('div', { class: 'grow' },
