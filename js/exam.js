@@ -64,6 +64,7 @@ export async function examsScreen() {
       h('div', { class: 'muted small' },
         `${x.q_count} soru · ${x.n_opts} şık` + (x.duration_m ? ` · ${x.duration_m} dk` : '') + (x.scoring ? '' : ' · puansız'),
         x.done ? ` · ${x.done} kez çözdün` + (x.best != null ? `, en iyi ${fmtNum(x.best)}${x.scoring ? ' puan' : ' doğru'}` : '') : ''),
+      x.open ? h('div', { class: 'ex-paused small' }, pausedText(x)) : null,
       h('div', { class: 'ex-actions' },
         x.open ? h('button', { class: 'btn small', type: 'button', onclick: () => go('deneme-coz', { exam: x.id, resume: true }) }, '▶ Devam et') : null,
         h('button', { class: 'btn small ' + (x.open ? 'secondary' : ''), type: 'button', onclick: () => startExam(x) }, x.open ? 'Baştan başla' : (x.done ? 'Tekrar çöz' : 'Başla'))))))
@@ -71,7 +72,20 @@ export async function examsScreen() {
   );
 }
 
+// Yarım kalan çözümün özeti bu cihazda tutulur (cevaplar ve süre sunucuda kayıtlı)
+const PKEY = (examId) => 'mme.exam.p.' + examId;
+const readPaused = (examId) => { try { return JSON.parse(localStorage.getItem(PKEY(examId))); } catch { return null; } };
+function pausedText(x) {
+  const p = readPaused(x.id);
+  if (!p || p.id !== x.open) return '⏸ Yarım kalan bir çözümün var; kaldığın yerden devam edebilirsin.';
+  const when = new Date(p.at).toLocaleString('tr', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  const time = p.t === 'down' ? (p.left > 0 ? ` · kalan süre ${clock(p.left)}` : ` · süre doldu (+${clock(p.over || 0)})`)
+    : p.t === 'up' ? ` · geçen süre ${clock(p.el)}` : '';
+  return `⏸ Yarım kaldı (${when}): ${p.k}/${p.n} soru işaretli${time}`;
+}
+
 async function startExam(x) {
+  if (x.open && !(await confirmQuit('Yarım kalan çözümün silinip deneme baştan başlasın mı?', 'Baştan başla'))) return;
   const body = h('div', { class: 'ex-timer-pick' },
     h('p', { class: 'muted' }, 'Süreyi nasıl tutalım?'),
     x.duration_m ? h('div', { class: 'small' }, `⏳ Geri sayım: ${x.duration_m} dakika. Süre bitince uyarı verilir; istersen devam edebilirsin, aştığın süre ayrıca gösterilir.`) : null);
@@ -81,6 +95,7 @@ async function startExam(x) {
     ['Süresiz', 'none', 'ghost'],
   ]);
   if (!choice) return;
+  try { localStorage.removeItem(PKEY(x.id)); } catch {}
   go('deneme-coz', { exam: x.id, timer: choice, fresh: true });
 }
 
@@ -124,7 +139,7 @@ function runExam(me, ex, at, bytes) {
 
   // Süre sadece ekran açıkken işler
   const tick = setInterval(async () => {
-    if (!root.isConnected) return clearInterval(tick);
+    if (!root.isConnected) { clearInterval(tick); if (!over) { over = true; saveNow(); } return; }
     const now = Date.now(); const d = Math.min(5, (now - lastTick) / 1000); lastTick = now;
     if (document.visibilityState !== 'visible' || over) return;
     elapsed += d;
@@ -136,19 +151,25 @@ function runExam(me, ex, at, bytes) {
         [['Denemeyi bitir', 'finish'], ['Devam et', 'go', 'secondary']]);
       if (v === 'finish') finish(true);
     }
-    if (Math.floor(elapsed) % 30 === 0) save();
+    if (elapsed - savedEl >= 15) save();
   }, 1000);
 
-  let saveTimer = null;
+  let saveTimer = null, savedEl = elapsed;
+  const saveNow = async () => {
+    clearTimeout(saveTimer);
+    const el = Math.round(elapsed), ov = Math.round(overtime);
+    savedEl = elapsed;
+    try {
+      localStorage.setItem(PKEY(ex.id), JSON.stringify({ id: at.id, k: answers.filter((a) => a !== '-').length, n,
+        t: at.timer, el, over: ov, left: at.timer === 'down' ? Math.max(0, Math.round(at.limit_s - elapsed)) : null, at: Date.now() }));
+    } catch {}
+    await rpc('exam_save', { p_attempt: at.id, p_answers: answers.join(''), p_elapsed: el, p_overtime: ov });
+  };
   const save = (soon) => {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      if (over) return;
-      rpc('exam_save', { p_attempt: at.id, p_answers: answers.join(''), p_elapsed: Math.round(elapsed), p_overtime: Math.round(overtime) })
-        .catch((e) => console.warn('Kaydedilemedi', e.message));
-    }, soon ? 600 : 0);
+    saveTimer = setTimeout(() => { if (!over) saveNow().catch((e) => console.warn('Kaydedilemedi', e.message)); }, soon ? 600 : 0);
   };
-  const onHide = () => { if (document.visibilityState === 'hidden') save(); };
+  const onHide = () => { if (document.visibilityState === 'hidden' && !over) saveNow().catch(() => {}); };
   document.addEventListener('visibilitychange', onHide);
 
   // ---------------- cevap kâğıdı
@@ -338,16 +359,24 @@ function runExam(me, ex, at, bytes) {
     try {
       const r = await rpc('exam_finish', { p_attempt: at.id, p_answers: answers.join(''), p_elapsed: Math.round(elapsed), p_overtime: Math.round(overtime) });
       document.body.classList.remove('ex-on');
+      try { localStorage.removeItem(PKEY(ex.id)); } catch {}
       resultView(r, { bytes, strokes, fresh: true });
     } catch (e) { over = false; toast(errText(e), 5000); }
   };
   const finishBtn = h('button', { class: 'btn small', type: 'button', onclick: () => finish(false) },
     h('span', { class: 'ex-long' }, 'Denemeyi bitir'), h('span', { class: 'ex-short' }, 'Bitir'));
-  const quitBtn = h('button', { class: 'btn ghost small', type: 'button', onclick: async () => {
-    if (await confirmQuit('Çıkmak istiyor musun? İşaretlediğin cevaplar kaydedildi, Denemeler sayfasından devam edebilirsin. Kalem çizimleri kaydedilmez.', 'Çık')) {
-      save(); over = true; clearInterval(tick); document.body.classList.remove('ex-on'); go('denemeler');
-    }
-  } }, '✕');
+  const quitBtn = h('button', { class: 'btn ghost small ex-quit', type: 'button', title: 'Kaydet ve çık', onclick: async (e) => {
+    const btn = e.currentTarget;
+    const left = at.timer === 'down' && at.limit_s > elapsed ? ` Kalan süren (${clock(at.limit_s - elapsed)}) da saklanır.` : '';
+    if (!(await confirmQuit(`Deneme kaydedilip kapansın mı? İşaretlediğin cevaplar ve süren kaydedilir.${left} Denemeler sayfasından \"▶ Devam et\" ile kaldığın yerden sürdürebilirsin. Kalem çizimleri kaydedilmez.`, 'Kaydet ve çık'))) return;
+    over = true; btn.disabled = true;
+    try { await saveNow(); }
+    catch (err) { over = false; btn.disabled = false; lastTick = Date.now(); return toast('Kaydedilemedi: ' + errText(err) + ' İnternet bağlantını kontrol edip tekrar dene.', 6000); }
+    clearInterval(tick); document.removeEventListener('visibilitychange', onHide);
+    document.body.classList.remove('ex-on');
+    toast('💾 Deneme kaydedildi. Kaldığın yerden devam edebilirsin.', 4000);
+    go('denemeler');
+  } }, h('span', { class: 'ex-long' }, '💾 Kaydet ve çık'), h('span', { class: 'ex-short' }, '💾'));
 
   // Telefonda cevap kâğıdı alttan açılır
   const sheetToggle = h('button', { class: 'btn small ex-sheet-btn', type: 'button', onclick: () => root.classList.toggle('sheet-open') }, '📝 ', h('span', { class: 'ex-long' }, 'Cevaplar '), answeredEl);
