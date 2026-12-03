@@ -168,11 +168,32 @@ async function menuScreen() {
   };
   drawSaved();
 
+  // Öğrenilen kelime özeti: 3'ten fazla sorulan kelimeler / tüm kelimeler
+  const learnBox = h('div', { class: 'learn-mini' });
+  if (!me.isGuest) (async () => {
+    try {
+      const [w, l] = await Promise.all([
+        sb.from('words').select('id', { count: 'exact', head: true }),
+        sb.from('user_word_stats').select('word_id', { count: 'exact', head: true }).gt('asked', 3),
+      ]);
+      if (w.error || l.error || !w.count) return;
+      const v = (l.count / w.count) * 100;
+      const pct = v > 0 && v < 10 ? v.toLocaleString('tr', { maximumFractionDigits: 1 }) : Math.round(v);
+      learnBox.replaceChildren(
+        h('button', { class: 'learn-mini-btn', type: 'button', onclick: () => go('ilerleme'), 'aria-label': 'İlerlemem sayfasını aç' },
+          h('span', { class: 'learn-mini-ico', 'aria-hidden': 'true' }, '📚'),
+          h('span', {}, h('b', {}, l.count), ' kelime öğrendin'),
+          h('span', { class: 'learn-mini-pct' }, `tüm kelimelerin %${pct} kadarı`),
+          h('span', { class: 'learn-mini-bar', 'aria-hidden': 'true' }, h('i', { style: `width:${Math.min(100, v)}%` }))));
+    } catch { /* özet gösterilemezse menü yine açılır */ }
+  })();
+
   const name = me.email ? me.email.split('@')[0] : '';
   mount(
     h('div', { class: 'topbar' }, brand(), h('div', { class: 'who' }, badge, themeBtn, logout)),
     h('h2', { class: 'hello' }, me.isGuest ? 'Hoş geldin!' : `Merhaba ${name}!`),
     h('p', { class: 'muted' }, 'Bugün hangi oyunu oynamak istersin?'),
+    learnBox,
     me.isGuest && h('div', { class: 'guest-banner' },
       h('span', {}, 'Misafir olarak oynuyorsun. Üye olursan ilerlemen kaydedilir.'),
       h('button', { class: 'btn small', type: 'button', onclick: () => go('kayit') }, 'Üye ol')),
