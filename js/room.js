@@ -193,7 +193,6 @@ function run(code, me, first) {
     const i = Math.floor(t / step);
     if (i >= st.q_count) return ['end'];
     const inQ = t - i * step < st.q_seconds * 1000;
-    if (!inQ && i === st.q_count - 1) return ['end'];
     return [inQ ? 'q' : 'r', i];
   };
 
@@ -350,18 +349,39 @@ function run(code, me, first) {
     setFeedbackContext(null);
   }
 
-  // ------------------------------------------------ sorular arası kısa bekleme (sonuç gösterilmez)
+  // ------------------------------------------------ süre bitince 2 sn: aynı soru ekranında doğru cevap ve kim bildi
   async function drawReveal(i) {
     let q = null;
     try { q = await fetchQuestion(i); } catch {}
     if (!alive()) return;
     const last = i + 1 >= st.q_count;
+    const top = h('div', { class: 'game-top' }, h('span'), h('div', { class: 'game-title' }, `Soru ${i + 1} / ${st.q_count}`),
+      h('span', { class: 'timer' }, '⏰'));
+    if (!q?.payload) {
+      return show(top, h('div', { class: 'card reveal' }, h('p', { class: 'muted' }, last ? 'Sonuçlar birazdan…' : 'Sıradaki soru geliyor…')));
+    }
+    const p = q.payload;
+    const ui = answerUI(p, () => {});
+    ui.lock();
+    if (q.mine) ui.restore?.(q.mine.answer);
+    ui.reveal?.(q.shown, q.mine);
+    const me = (q.results || []).find((r) => r.me);
+    const verdict = !q.mine ? ['bad', '⏰ Cevap vermedin'] : me?.correct ? ['ok', '✓ Doğru bildin!'] : ['bad', '✗ Yanlış'];
+    const typed = p.kind === 'kayip' || p.kind === 'dinle';
+    const [ico, name] = MODES[p.kind];
     show(
-      h('div', { class: 'game-top' }, h('span'), h('div', { class: 'game-title' }, `Soru ${i + 1} / ${st.q_count}`), h('span')),
-      h('div', { class: 'card reveal' },
-        h('div', { class: 'reveal-answer' }, q?.mine ? '✓ Cevabın alındı' : '⏰ Süre doldu'),
-        q && h('div', { class: 'muted small' }, `${q.answered} / ${st.players.length} kişi cevap verdi`),
-        h('p', { class: 'muted' }, last ? 'Sonuçlar birazdan…' : 'Sıradaki soru geliyor…')),
+      top,
+      h('div', { class: 'tbar' }, h('div', { class: 'tbar-in', style: 'width:0' })),
+      h('div', { class: 'question card' }, h('div', { class: 'room-kind' }, `${ico} ${name}`), ui.prompt),
+      ui.body,
+      h('div', { class: 'card room-flash' },
+        h('div', { class: 'reveal-me ' + verdict[0] }, verdict[1]),
+        (typed || p.kind === 'dogru_yanlis') && q.shown ? h('div', { class: 'small' }, 'Doğru cevap: ', h('b', {}, q.shown)) : null,
+        typed && q.mine ? h('div', { class: 'muted small' }, 'Senin cevabın: ', answerText(q.mine.answer)) : null,
+        h('div', { class: 'flash-players' }, (q.results || []).map((r) => h('span', {
+          class: 'flash-p ' + (!r.answered ? 'none' : r.correct ? 'ok' : 'bad') + (r.me ? ' me' : ''),
+        }, !r.answered ? '— ' : r.correct ? '✓ ' : '✗ ', r.nick))),
+        h('p', { class: 'muted small' }, last ? 'Sonuçlar birazdan…' : 'Sıradaki soru geliyor…')),
     );
   }
 
@@ -457,6 +477,11 @@ function answerUI(p, submit) {
     return {
       prompt, lock, body: h('div', { class: 'options' }, btns),
       restore: (ans) => btns.forEach((b, k) => p.options[k] === ans && b.classList.add('picked')),
+      reveal: (shown, mine) => btns.forEach((b, k) => {
+        const t = p.options[k];
+        if (t === shown) b.classList.add('right');
+        else if (mine && t === mine.answer) b.classList.add('wrong');
+      }),
     };
   }
 
@@ -476,6 +501,11 @@ function answerUI(p, submit) {
           h('div', { class: 'tf-bottom' }, p.shown_tr))],
       body: h('div', { class: 'tf-buttons' }, yes, no),
       restore: (ans) => (ans === 'dogru' ? yes : no).classList.add('picked'),
+      reveal: (shown) => {
+        const right = /^Doğru/.test(shown || '') ? yes : no;
+        right.classList.add('right');
+        (right === yes ? no : yes).classList.add('dim');
+      },
     };
   }
 
