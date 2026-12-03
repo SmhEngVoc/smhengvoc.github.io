@@ -387,7 +387,8 @@ function run(code, me, first) {
         h('div', { class: 'result-emoji' }, meRank === 1 ? '🏆' : meRank <= 3 ? '🎉' : '👏'),
         h('h2', {}, meRank === 1 ? 'Birinci oldun!' : `${meRank}. oldun`),
         h('div', { class: 'podium-row' }, top.map((p, k) => h('div', { class: 'podium-item' },
-          h('div', { class: 'medal' }, medals[k]), h('b', {}, p.nick), h('div', { class: 'muted' }, `${p.score} puan`))))),
+          h('div', { class: 'medal' }, medals[k]), h('b', {}, p.nick), h('div', { class: 'muted' }, `${p.score} puan`)))),
+        rewardBox(code)),
       scoreboard(st),
       reviewBox,
       h('div', { class: 'menu-actions' },
@@ -399,6 +400,18 @@ function run(code, me, first) {
   // İlk çizim
   if (st.status === 'lobby') drawLobby();
   tick();
+}
+
+// Oda bitince genel puana ödül (1. +20, 2. +10, 3. +5); aynı oda için bir kez istenir
+const rewards = new Map();
+function rewardBox(code) {
+  const box = h('div', { class: 'pts-earned' });
+  if (!rewards.has(code)) rewards.set(code, sb.rpc('room_claim_reward', { p_code: code }).then(({ data, error }) => (error ? null : data)));
+  rewards.get(code).then((r) => {
+    if (r?.points) box.replaceChildren(h('span', { class: 'pts-chip' }, `+${r.points} ⭐`), h('span', { class: 'muted small' }, ` ${r.rank}. olduğun için genel puanına eklendi`));
+    else if (r && r.players < 2) box.replaceChildren(h('span', { class: 'muted small' }, '⭐ Genel puan ödülü en az 2 kişilik odalarda verilir.'));
+  });
+  return box;
 }
 
 // Sonuç listesinde sorunun kısa metni
