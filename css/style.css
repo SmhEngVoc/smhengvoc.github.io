@@ -835,6 +835,7 @@ form.card + form.card { margin-top: 16px; }
 .ex-kind.k-yokdil { background: #fff1c9; color: #8a5a00; }
 .ex-kind.k-kelime { background: #e5f6ee; color: #146c47; }
 .ex-kind.k-ozel { background: #f3f2ee; color: var(--ink-soft); }
+.ex-paused { color: #8a4b00; background: #fff4e5; padding: 6px 10px; border-radius: 10px; }
 .ex-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
 .ex-actions .btn, .ex-modal-actions .btn { width: auto; }
 .ex-modal-actions { flex-wrap: wrap; }
@@ -1235,3 +1236,4 @@ body.ex-on .fb-fab { display: none; }
 :root[data-theme="dark"] .ex-ins-bar { background: #2c2e52; }
 :root[data-theme="dark"] .ex-ins-tip { background: #23254a; }
 :root[data-theme="dark"] .lv-few { background: #2c2e52; }
+:root[data-theme="dark"] .ex-paused { background: #3a2c14; color: #ffcf7a; }
