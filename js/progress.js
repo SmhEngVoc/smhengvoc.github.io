@@ -5,7 +5,7 @@ import { sb, getProfile, trError } from './sb.js';
 import { gameTop, chips, fetchAll, setReview, clearReview } from './game.js';
 
 const DAY = 86400000;
-const LEARN_MIN = 3, LEARN_RATE = 0.8; // en az 3 kez sorulup %80 ve üstü → öğrenildi
+export const LEARN_MIN = 4; // 3'ten fazla (en az 4 kez) sorulan kelime → öğrenildi
 const GAMES = [
   ['hizli-test', '⚡', 'Hızlı Test'], ['kelime-testi', '📝', 'Kelime Testi'], ['bil-bitir', '🃏', 'Bil Bitir'],
   ['zamana-karsi', '⏱️', 'Zamana Karşı'], ['dogru-yanlis', '✅', 'Doğru mu Yanlış mı?'], ['a-dan-z', '🔤', "A'dan Z'ye"],
@@ -45,7 +45,7 @@ export function learnedTimes(answers) {
     const r = run.get(a.word_id) || { n: 0, c: 0 };
     r.n++; if (a.is_correct) r.c++;
     run.set(a.word_id, r);
-    if (r.n >= LEARN_MIN && r.c / r.n >= LEARN_RATE) learned.set(a.word_id, new Date(a.answered_at).getTime());
+    if (r.n >= LEARN_MIN) learned.set(a.word_id, new Date(a.answered_at).getTime());
   }
   return learned;
 }
@@ -83,7 +83,30 @@ export function streak(d, now = Date.now()) {
   return n;
 }
 
-// Dilimler: 0..9 (%0–10 … %90–100), 'az' = 3'ten az sorulan
+// Yüzde yazımı: %37 · küçük değerlerde %0,4
+export const pctText = (n, total) => {
+  if (!total) return '%0';
+  const v = (n / total) * 100;
+  return '%' + (v > 0 && v < 10 ? v.toLocaleString('tr', { maximumFractionDigits: 1 }) : Math.round(v));
+};
+
+// Kategorilere göre öğrenilen / kalan
+export function byCategory(stats, words, cats) {
+  const learned = new Set(stats.filter((s) => s.asked >= LEARN_MIN).map((s) => s.word_id));
+  const names = new Map(cats.map((c) => [c.id, c.name]));
+  const rows = new Map();
+  for (const w of words) {
+    const key = names.has(w.category_id) ? w.category_id : null;
+    const r = rows.get(key) || { name: key == null ? 'Kategorisiz' : names.get(key), total: 0, learned: 0 };
+    r.total++; if (learned.has(w.id)) r.learned++;
+    rows.set(key, r);
+  }
+  const list = [...rows.values()].sort((a, b) => (a.name === 'Kategorisiz') - (b.name === 'Kategorisiz') || a.name.localeCompare(b.name, 'tr'));
+  const total = words.length, done = list.reduce((n, r) => n + r.learned, 0);
+  return { list, total, learned: done };
+}
+
+// Dilimler: 0..9 (%0–10 … %90–100), 'az' = 4'ten az sorulan
 export function bands(stats, wordIds) {
   const out = { az: [] };
   for (let i = 0; i < 10; i++) out[i] = [];
@@ -101,13 +124,14 @@ const fmtDur = (ms) => {
 };
 
 async function loadData() {
-  const [answers, stats, sessions, words] = await Promise.all([
+  const [answers, stats, sessions, words, cats] = await Promise.all([
     fetchAll(() => sb.from('answer_log').select('word_id, is_correct, answered_at').order('answered_at')),
     fetchAll(() => sb.from('user_word_stats').select('word_id, asked, correct, wrong, first_asked_at, last_asked_at').order('word_id')),
     fetchAll(() => sb.from('game_sessions').select('started_at, ended_at').order('started_at')),
-    fetchAll(() => sb.from('words').select('id').order('id')),
+    fetchAll(() => sb.from('words').select('id, category_id').order('id')),
+    (async () => (await sb.from('categories').select('id, name').order('name')).data || [])(),
   ]);
-  return { answers, stats, sessions, wordIds: new Set(words.map((w) => w.id)), learned: learnedTimes(answers) };
+  return { answers, stats, sessions, words, cats, wordIds: new Set(words.map((w) => w.id)), learned: learnedTimes(answers) };
 }
 
 // ---------------------------------------------------------------- ekran
@@ -169,6 +193,25 @@ export async function progressScreen() {
         h('div', { class: 'bar-x' }, bucketLabel(period, c.t))))));
   };
 
+  // Öğrenilen kelimeler: toplam ve kategori kategori
+  const C = byCategory(d.stats, d.words, d.cats);
+  const meter = (n, t) => h('div', { class: 'cat-meter' }, h('div', { class: 'cat-fill', style: `width:${t ? (n / t) * 100 : 0}%` }));
+  const learnBox = h('div', { class: 'card learn-card' },
+    h('div', { class: 'learn-total' },
+      h('div', {}, h('b', { class: 'learn-n' }, C.learned), ` / ${C.total} kelime öğrenildi`),
+      h('b', { class: 'learn-pct' }, pctText(C.learned, C.total))),
+    meter(C.learned, C.total),
+    h('p', { class: 'muted small' }, `3'ten fazla (en az ${LEARN_MIN} kez) sorulan kelimeler öğrenilmiş sayılır.`),
+    h('div', { class: 'cat-table', role: 'table', 'aria-label': 'Kategorilere göre öğrenilen kelimeler' },
+      h('div', { class: 'cat-row head', role: 'row' },
+        h('span', { role: 'columnheader' }, 'Kategori'), h('span', { role: 'columnheader' }, 'Öğrenilen'),
+        h('span', { role: 'columnheader' }, 'Kalan'), h('span', { role: 'columnheader' }, 'Oran')),
+      C.list.map((r) => h('div', { class: 'cat-row', role: 'row' },
+        h('span', { class: 'cat-name', role: 'cell' }, r.name, meter(r.learned, r.total)),
+        h('span', { role: 'cell' }, `${r.learned} / ${r.total}`),
+        h('span', { role: 'cell' }, r.total - r.learned),
+        h('b', { role: 'cell' }, pctText(r.learned, r.total))))));
+
   // Dilimler
   const B = bands(d.stats, d.wordIds);
   picked = new Set([...picked].filter((k) => B[k]?.length));
@@ -213,10 +256,12 @@ export async function progressScreen() {
     gameTop('İlerlemem'),
     h('div', { class: 'filters center' }, chips(Object.entries(PERIODS).map(([k, p]) => [k, p.label]), period,
       { onChange: (v) => { period = v; drawProgress(); } })),
+    h('h3', { class: 'sub-h' }, 'Öğrendiğin kelimeler'),
+    learnBox,
     statsBox,
     chartBox,
     h('h3', { class: 'sub-h' }, 'Kelimelerini ne kadar biliyorsun?'),
-    h('p', { class: 'muted small' }, `Her kelimenin başarısı: doğru ÷ sorulma. ${LEARN_MIN} kezden az sorulanlar "Az sorulan" grubunda. En az ${LEARN_MIN} kez sorulup %${LEARN_RATE * 100} ve üstüne çıkan kelime "öğrenildi" sayılır.`),
+    h('p', { class: 'muted small' }, `Her kelimenin başarısı: doğru ÷ sorulma. ${LEARN_MIN} kezden az sorulanlar "Az sorulan" grubunda.`),
     bandBox,
     gameBox,
     h('p', { class: 'privacy' }, '🔒 Uygulama içinde senden başka kimse istatistiklerini göremez.'),
