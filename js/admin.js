@@ -58,13 +58,13 @@ export async function adminScreen() {
 }
 
 function render() {
-  ({ kelimeler: wordsTab, kategoriler: categoriesTab, cumleler: sentencesTab, havuz: poolTab, excel: excelTab, geribildirim: feedbackTab, yoneticiler: adminsTab, kullanicilar: usersTab, meydan: challengesTab })[state.tab]();
+  ({ kelimeler: wordsTab, kategoriler: categoriesTab, cumleler: sentencesTab, havuz: poolTab, excel: excelTab, geribildirim: feedbackTab, yoneticiler: adminsTab, kullanicilar: usersTab, meydan: challengesTab, denemeler: examsTab })[state.tab]();
 }
 
 function shell(...content) {
   const tabs = [['kelimeler', 'Kelimeler'], ['kategoriler', 'Kategoriler'], ['cumleler', 'Cümleler'],
     ['havuz', 'Edat / bağlaç havuzu'], ['excel', 'Excel ile yükle'],
-    ['geribildirim', state.pending ? `Geri bildirimler (${state.pending})` : 'Geri bildirimler'], ['yoneticiler', 'Yöneticiler'], ['kullanicilar', 'Kullanıcılar'], ['meydan', 'Meydan okumalar']];
+    ['geribildirim', state.pending ? `Geri bildirimler (${state.pending})` : 'Geri bildirimler'], ['yoneticiler', 'Yöneticiler'], ['kullanicilar', 'Kullanıcılar'], ['meydan', 'Meydan okumalar'], ['denemeler', 'Denemeler']];
   mount(
     h('div', { class: 'topbar' }, brand(),
       h('button', { class: 'btn ghost small', type: 'button', onclick: () => go('menu') }, '← Menü')),
@@ -959,6 +959,154 @@ const errText = (e) => {
   if (/SELF/.test(m)) return 'Kendini pasif yapamazsın.';
   return trError(e);
 };
+// ---------------------------------------------------------------- PDF denemeler
+// Türe göre hazır ayarlar (ÖSYM soru sırası değişebilir; admin hepsini düzenleyebilir)
+const EXAM_PRESETS = {
+  yds: { label: 'YDS', q_count: 80, n_opts: 5, duration_m: 180, scoring: { per_correct: 1.25, wrong_per_correct: 0 },
+    sections: [['Kelime', 1, 6], ['Dilbilgisi', 7, 16], ['Cloze Test', 17, 26], ['Cümle Tamamlama', 27, 36], ['Çeviri', 37, 42],
+      ['Paragraf', 43, 62], ['Diyalog Tamamlama', 63, 67], ['Yakın Anlamlı Cümle', 68, 71], ['Paragraf Tamamlama', 72, 75], ['Anlamı Bozan Cümle', 76, 80]] },
+  yokdil: { label: 'YÖKDİL', q_count: 80, n_opts: 5, duration_m: 180, scoring: { per_correct: 1.25, wrong_per_correct: 0 },
+    sections: [['Boşluk Doldurma (kelime + dilbilgisi)', 1, 20], ['Cloze Test', 21, 30], ['Cümle Tamamlama', 31, 41], ['Çeviri İng → Tr', 42, 47],
+      ['Çeviri Tr → İng', 48, 53], ['Paragraf Tamamlama', 54, 59], ['Anlamı Bozan Cümle', 60, 65], ['Paragraf', 66, 80]] },
+  kelime: { label: 'Kelime denemesi (puansız)', q_count: 40, n_opts: 5, duration_m: 40, scoring: null, sections: [['Kelime', 1, 40]] },
+  ozel: { label: 'Özel', q_count: 40, n_opts: 5, duration_m: 60, scoring: { per_correct: 2.5, wrong_per_correct: 0 }, sections: [['Bölüm 1', 1, 40]] },
+};
+const examErr = (e) => {
+  const m = e?.message || '';
+  if (m.includes('BAD_KEY_LEN')) return 'Cevap anahtarındaki harf sayısı soru sayısıyla aynı olmalı.';
+  if (m.includes('BAD_KEY_CHARS')) return 'Cevap anahtarında şık sayısının dışında bir harf var.';
+  if (m.includes('BAD_COUNT')) return 'Soru sayısı 1 ile 200 arasında olmalı.';
+  return trError(e);
+};
+
+async function examsTab() {
+  const list = h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Yükleniyor…'));
+  shell(
+    h('p', { class: 'muted' }, 'Denemeyi PDF olarak yükle, türünü seç, cevap anahtarını ve bölümleri gir. Kullanıcılar sadece aktif denemeleri görür. Cevap anahtarı kullanıcılara deneme bitene kadar gönderilmez.'),
+    h('div', { class: 'toolbar' }, h('button', { class: 'btn small', type: 'button', onclick: () => examForm(null) }, '+ Yeni deneme')),
+    list,
+  );
+  const { data, error } = await sb.rpc('admin_exams');
+  if (error) return list.replaceChildren(message('error', trError(error)));
+  if (!data.length) return list.replaceChildren(h('p', { class: 'muted' }, 'Henüz deneme yok.'));
+  list.replaceChildren(...data.map((x) => h('div', { class: 'admin-row' },
+    h('div', { class: 'grow' },
+      h('b', {}, x.title), ' ', h('span', { class: 'chip soft' }, EXAM_PRESETS[x.kind]?.label.split(' ')[0] || x.kind),
+      h('span', { class: 'chip ' + (x.active ? 'ok' : 'soft') }, x.active ? 'Aktif' : 'Pasif'),
+      h('div', { class: 'muted small' }, `${x.q_count} soru · ${x.n_opts} şık · ${x.duration_m ? x.duration_m + ' dk' : 'süre yok'} · ${(x.sections || []).length} bölüm · ${x.attempts} çözüm`
+        + (x.pdf_path ? '' : ' · ⚠️ PDF yok'))),
+    h('button', { class: 'btn ghost small', type: 'button', onclick: async () => {
+      const { error: err } = await sb.rpc('admin_exam_active', { p_id: x.id, p_active: !x.active });
+      if (err) return toast(trError(err));
+      toast(x.active ? 'Pasif yapıldı.' : 'Aktif yapıldı; kullanıcılar artık görebilir.'); examsTab();
+    } }, x.active ? 'Pasif yap' : 'Aktif yap'),
+    h('button', { class: 'btn ghost small', type: 'button', onclick: () => examForm(x) }, 'Düzenle'),
+    h('button', { class: 'btn ghost small', type: 'button', onclick: async () => {
+      if (!(await confirmDialog(`"${x.title}" silinsin mi? Kullanıcıların bu denemedeki çözüm istatistikleri de silinir.`, 'Sil'))) return;
+      const { data: path, error: err } = await sb.rpc('admin_exam_delete', { p_id: x.id });
+      if (err) return toast(trError(err));
+      if (path) await sb.storage.from('exams').remove([path]);
+      toast('Deneme silindi.'); examsTab();
+    } }, 'Sil'))));
+}
+
+function examForm(x) {
+  const isNew = !x;
+  const v = x ? { ...x, sections: (x.sections || []).map((s) => [s.name, s.from, s.to]) }
+    : { title: '', kind: 'yds', active: false, key: '', ...structuredClone(EXAM_PRESETS.yds) };
+  const fieldRow = (label, input, hint) => h('label', { class: 'field' }, h('span', {}, label), input, hint ? h('div', { class: 'hint' }, hint) : null);
+  const title = h('input', { type: 'text', maxlength: 120, value: v.title, placeholder: 'Ör. YDS Deneme 1', required: true });
+  const kind = h('select', {}, Object.entries(EXAM_PRESETS).map(([k, p]) => h('option', { value: k, selected: k === v.kind }, p.label)));
+  const active = h('input', { type: 'checkbox', checked: v.active });
+  const file = h('input', { type: 'file', accept: 'application/pdf' });
+  const qn = h('input', { type: 'number', min: 1, max: 200, value: v.q_count });
+  const opts = h('select', {}, [4, 5].map((o) => h('option', { value: o, selected: o === v.n_opts }, o + ' şık')));
+  const mins = h('input', { type: 'number', min: 0, max: 600, value: v.duration_m || '', placeholder: 'Süre yok' });
+  const scored = h('input', { type: 'checkbox', checked: !!v.scoring });
+  const per = h('input', { type: 'number', step: '0.01', min: 0, value: v.scoring?.per_correct ?? 1.25 });
+  const pen = h('input', { type: 'number', min: 0, max: 10, value: v.scoring?.wrong_per_correct ?? 0 });
+  const key = h('textarea', { rows: 3, placeholder: 'Ör. ABCDE DCBAE … (boşluk ve satır sonu yok sayılır)', spellcheck: 'false', class: 'ex-key-input' });
+  key.value = v.key || '';
+  const keyInfo = h('div', { class: 'hint' });
+  const secBox = h('div', { class: 'ex-sec-edit' });
+  let secs = v.sections.map((s) => [...s]);
+
+  const scoreRows = h('div', { class: 'ex-score-rows' }, fieldRow('Doğru başına puan', per), fieldRow('Kaç yanlış 1 doğruyu götürür', pen, '0 = yanlışlar doğruyu götürmez'));
+  const drawScore = () => { scoreRows.style.display = scored.checked ? '' : 'none'; };
+  scored.addEventListener('change', drawScore);
+  const cleanKey = () => key.value.toUpperCase().replace(/[^A-Z]/g, '');
+  const drawKey = () => {
+    const k = cleanKey(), n = Number(qn.value) || 0, bad = [...k].filter((c) => c.charCodeAt(0) - 64 > Number(opts.value)).length;
+    keyInfo.textContent = `${k.length} / ${n} cevap` + (bad ? ` · ⚠️ ${bad} geçersiz harf` : '') + (k.length === n && !bad ? ' ✓' : '');
+    keyInfo.className = 'hint' + (k.length === n && !bad ? ' ok-text' : ' bad-text');
+  };
+  key.addEventListener('input', drawKey); qn.addEventListener('input', drawKey); opts.addEventListener('change', drawKey);
+  const drawSecs = () => {
+    secBox.replaceChildren(
+      ...secs.map((s, i) => h('div', { class: 'ex-sec-line' },
+        h('input', { type: 'text', value: s[0], 'aria-label': 'Bölüm adı', oninput: (e) => { s[0] = e.target.value; } }),
+        h('input', { type: 'number', min: 1, value: s[1], 'aria-label': 'İlk soru', oninput: (e) => { s[1] = Number(e.target.value); } }),
+        h('span', {}, '–'),
+        h('input', { type: 'number', min: 1, value: s[2], 'aria-label': 'Son soru', oninput: (e) => { s[2] = Number(e.target.value); } }),
+        h('button', { class: 'btn ghost small', type: 'button', 'aria-label': 'Bölümü sil', onclick: () => { secs.splice(i, 1); drawSecs(); } }, '✕'))),
+      h('button', { class: 'btn ghost small', type: 'button', onclick: () => {
+        const last = secs[secs.length - 1]; const from = last ? last[2] + 1 : 1;
+        secs.push(['Yeni bölüm', from, Math.max(from, Number(qn.value) || from)]); drawSecs();
+      } }, '+ Bölüm ekle'));
+  };
+  kind.addEventListener('change', () => {
+    const p = EXAM_PRESETS[kind.value];
+    qn.value = p.q_count; opts.value = p.n_opts; mins.value = p.duration_m || '';
+    scored.checked = !!p.scoring; per.value = p.scoring?.per_correct ?? 1; pen.value = p.scoring?.wrong_per_correct ?? 0;
+    secs = p.sections.map((s) => [...s]); drawSecs(); drawScore(); drawKey();
+  });
+  drawSecs(); drawScore(); drawKey();
+
+  const save = h('button', { class: 'btn', type: 'submit' }, isNew ? 'Kaydet' : 'Değişiklikleri kaydet');
+  const form = h('form', { class: 'card ex-admin-form', onsubmit: (e) => {
+    e.preventDefault();
+    const n = Number(qn.value);
+    const bad = secs.find((s) => !s[0].trim() || s[1] < 1 || s[2] > n || s[1] > s[2]);
+    if (bad) return toast(`Bölüm aralıkları 1–${n} arasında olmalı ("${bad[0] || 'adsız'}").`, 5000);
+    if (isNew && !file.files[0]) return toast('Deneme PDF dosyasını seç.');
+    busy(save, async () => {
+      let pdf_path = '';
+      const f = file.files[0];
+      if (f) {
+        if (f.size > 50 * 1024 * 1024) return toast('PDF en fazla 50 MB olabilir.');
+        pdf_path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.pdf`;
+        const { error: upErr } = await sb.storage.from('exams').upload(pdf_path, f, { contentType: 'application/pdf' });
+        if (upErr) return toast('PDF yüklenemedi: ' + trError(upErr), 6000);
+      }
+      const payload = { title: title.value, kind: kind.value, active: active.checked, pdf_path, q_count: n, n_opts: Number(opts.value),
+        duration_m: Number(mins.value) > 0 ? Number(mins.value) : '', scoring: scored.checked ? { per_correct: Number(per.value), wrong_per_correct: Number(pen.value) } : null,
+        sections: secs.map(([name, from, to]) => ({ name: name.trim(), from, to })), key: key.value };
+      const { error } = await sb.rpc('admin_exam_save', { p_id: x?.id ?? null, p: payload });
+      if (error) {
+        if (pdf_path) await sb.storage.from('exams').remove([pdf_path]);
+        return toast(examErr(error), 6000);
+      }
+      if (pdf_path && x?.pdf_path) await sb.storage.from('exams').remove([x.pdf_path]);
+      toast(isNew ? 'Deneme eklendi.' : 'Deneme güncellendi.');
+      examsTab();
+    });
+  } },
+    h('h3', { style: 'margin:0 0 12px' }, isNew ? 'Yeni deneme' : 'Denemeyi düzenle'),
+    fieldRow('Başlık', title),
+    h('div', { class: 'ex-admin-grid' },
+      fieldRow('Tür', kind, 'Türü seçince soru sayısı, süre, puanlama ve bölümler hazır gelir; hepsini değiştirebilirsin.'),
+      h('label', { class: 'field check' }, active, h('span', {}, 'Aktif (kullanıcılar görebilir)'))),
+    fieldRow(isNew ? 'Deneme PDF\'i' : 'Deneme PDF\'i (değiştirmek için yeni dosya seç)', file, x?.pdf_path ? 'Şu an yüklü bir PDF var.' : 'En fazla 50 MB.'),
+    h('div', { class: 'ex-admin-grid three' }, fieldRow('Soru sayısı', qn), fieldRow('Şık sayısı', opts), fieldRow('Süre (dakika)', mins, 'Geri sayım için. Boş = süre yok')),
+    h('label', { class: 'field check' }, scored, h('span', {}, 'Puan hesaplansın (kapalıysa sadece doğru / yanlış / boş)')),
+    scoreRows,
+    fieldRow('Cevap anahtarı', key), keyInfo,
+    h('div', { class: 'field' }, h('span', {}, 'Bölümler (soru aralıkları)'), secBox),
+    h('div', { class: 'modal-actions' }, h('button', { class: 'btn ghost small', type: 'button', onclick: () => examsTab() }, 'Vazgeç'), save));
+  shell(form);
+  title.focus();
+}
+
 // ---------------------------------------------------------------- herkese açık meydan okumalar
 async function challengesTab() {
   const list = h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Yükleniyor…'));
