@@ -850,6 +850,31 @@ form.card + form.card { margin-top: 16px; }
 .ex-sec-line input { padding: 8px 10px; min-width: 0; }
 .ex-admin-form .btn { width: auto; }
 
+/* genel durum */
+.ex-ins h3 { margin: 0 0 4px; }
+.ex-ins h4 { margin: 16px 0 8px; font-size: 15px; }
+.ex-stats-title { margin: 20px 0 0; font-size: 16px; }
+.ex-ins-table { display: grid; gap: 2px; margin-top: 8px; }
+.ex-ins-row { display: grid; grid-template-columns: minmax(0, 1fr) 46px auto; grid-template-areas: "name val lv" "bar bar bar"; gap: 4px 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.ex-ins-name { grid-area: name; min-width: 0; }
+.ex-ins-val { grid-area: val; text-align: right; white-space: nowrap; }
+.ex-ins-bar { grid-area: bar; height: 7px; border-radius: 99px; background: #eceae3; overflow: hidden; }
+.ex-ins-bar i { display: block; height: 100%; border-radius: 99px; }
+.ex-lv { grid-area: lv; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; white-space: nowrap; text-align: center; }
+.lv-good { background: #1f9d68; color: #fff; }
+.lv-ok { background: #6aa84f; color: #fff; }
+.lv-mid { background: #e8a317; color: #fff; }
+.lv-low { background: var(--bad); color: #fff; }
+.lv-few { background: #f3f2ee; color: var(--muted); }
+.ex-ins-tip { padding: 10px 12px; border-radius: 12px; background: #f6f5ff; margin-bottom: 8px; }
+.ex-ins-tip p { margin: 4px 0 0; font-size: 14px; }
+.ex-ins-games { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.ex-ins-games .btn { width: auto; }
+.ex-ins-general { margin: 12px 0 0; padding-left: 18px; font-size: 14px; display: grid; gap: 6px; }
+@media (min-width: 700px) {
+  .ex-ins-row { grid-template-columns: minmax(0, 1.3fr) minmax(80px, 1fr) 52px 104px; grid-template-areas: "name bar val lv"; }
+}
+
 /* çözme ekranı */
 body.ex-on #app.ex-app { max-width: none; padding: 0; min-height: 0; }
 body.ex-on .fb-fab { display: none; }
@@ -1207,3 +1232,6 @@ body.ex-on .fb-fab { display: none; }
 :root[data-theme="dark"] .ex-rev.ok { background: #173a2e; color: #8be3b9; }
 :root[data-theme="dark"] .ex-rev.bad { background: #43202a; color: #ffb4ae; }
 :root[data-theme="dark"] .ex-bar { background: #2c2e52; }
+:root[data-theme="dark"] .ex-ins-bar { background: #2c2e52; }
+:root[data-theme="dark"] .ex-ins-tip { background: #23254a; }
+:root[data-theme="dark"] .lv-few { background: #2c2e52; }
