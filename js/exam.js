@@ -118,12 +118,14 @@ export async function examSolveScreen(p) {
   runExam(me, st.exam, st.attempt, bytes);
 }
 
-function runExam(me, ex, at, bytes) {
+function runExam(me, ex, at, bytes, opts = {}) {
   const n = ex.q_count;
+  const review = opts.review || null; // bitmiş çözüm: PDF + cevap anahtarı, değişiklik yok
+  const key = review ? (review.key || '').split('') : null;
   let answers = (at.answers || '').padEnd(n, '-').slice(0, n).split('');
   let elapsed = at.elapsed_s || 0, overtime = at.overtime_s || 0, warned = at.timer === 'down' && elapsed >= at.limit_s;
-  let over = false, lastTick = Date.now();
-  const strokes = new Map(); // sayfa no -> [{tool, color, w, pts:[[x,y],...]}] (0..1 arası) — sadece bu oturumda
+  let over = !!review, lastTick = Date.now();
+  const strokes = opts.strokes || new Map(); // sayfa no -> [{tool, color, w, pts:[[x,y],...]}] (0..1 arası) — sadece bu oturumda
 
   // ---------------- üst çubuk
   const timerEl = h('span', { class: 'ex-timer' });
@@ -139,7 +141,7 @@ function runExam(me, ex, at, bytes) {
   const drawCount = () => { const k = answers.filter((a) => a !== '-').length; answeredEl.textContent = `${k}/${n}`; };
 
   // Süre sadece ekran açıkken işler
-  const tick = setInterval(async () => {
+  const tick = review ? null : setInterval(async () => {
     if (!root.isConnected) { clearInterval(tick); if (!over) { over = true; saveNow(); } return; }
     const now = Date.now(); const d = Math.min(5, (now - lastTick) / 1000); lastTick = now;
     if (document.visibilityState !== 'visible' || over) return;
@@ -157,6 +159,7 @@ function runExam(me, ex, at, bytes) {
 
   let saveTimer = null, savedEl = elapsed;
   const saveNow = async () => {
+    if (review) return;
     clearTimeout(saveTimer);
     const el = Math.round(elapsed), ov = Math.round(overtime);
     savedEl = elapsed;
@@ -171,7 +174,7 @@ function runExam(me, ex, at, bytes) {
     saveTimer = setTimeout(() => { if (!over) saveNow().catch((e) => console.warn('Kaydedilemedi', e.message)); }, soon ? 600 : 0);
   };
   const onHide = () => { if (document.visibilityState === 'hidden' && !over) saveNow().catch(() => {}); };
-  document.addEventListener('visibilitychange', onHide);
+  if (!review) document.addEventListener('visibilitychange', onHide);
 
   // ---------------- cevap kâğıdı
   const sheet = h('div', { class: 'ex-sheet', role: 'group', 'aria-label': 'Cevap kâğıdı' });
@@ -188,12 +191,25 @@ function runExam(me, ex, at, bytes) {
       });
       return b;
     });
-    const row = h('div', { class: 'ex-row' }, h('span', { class: 'ex-no' }, i + 1), h('span', { class: 'ex-bubs' }, btns));
+    let mark = null;
+    if (review) {
+      const res = answers[i] === '-' ? 'blank' : answers[i] === key[i] ? 'ok' : 'bad';
+      mark = h('span', { class: 'ex-mark ' + res, title: res === 'ok' ? 'Doğru' : res === 'bad' ? 'Yanlış' : 'Boş' }, res === 'ok' ? '✓' : '✗');
+    }
+    const row = h('div', { class: 'ex-row' + (review ? ' rv' : '') }, h('span', { class: 'ex-no' }, i + 1), h('span', { class: 'ex-bubs' }, btns), mark);
     rows.push({ row, btns });
     sheet.append(row);
   }
   const drawRow = (i) => rows[i].btns.forEach((b) => {
-    const on = b.textContent === answers[i];
+    const L = b.textContent;
+    if (review) {
+      const isKey = L === key[i], mine = L === answers[i];
+      b.classList.toggle('key', isKey); b.classList.toggle('wrong', mine && !isKey);
+      b.disabled = true;
+      b.setAttribute('aria-label', `${i + 1}. soru ${L}` + (isKey ? ', doğru cevap' : '') + (mine ? ', senin cevabın' : ''));
+      return;
+    }
+    const on = L === answers[i];
     b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
   });
   for (let i = 0; i < n; i++) drawRow(i);
@@ -385,9 +401,21 @@ function runExam(me, ex, at, bytes) {
     h('div', { class: 'ex-side-head' }, h('b', {}, 'Cevaplar'), h('button', { class: 'btn ghost small ex-sheet-close', type: 'button', onclick: () => root.classList.remove('sheet-open') }, 'Kapat')),
     sheet);
 
-  const root = h('div', { class: 'ex-root' },
+  const backBtn = review ? h('button', { class: 'btn ghost small', type: 'button', onclick: () => {
+    document.body.classList.remove('ex-on'); opts.onBack?.();
+  } }, h('span', { class: 'ex-long' }, '← Sonuca dön'), h('span', { class: 'ex-short' }, '←')) : null;
+  const summary = review ? h('span', { class: 'ex-rv-sum small' },
+    h('span', { class: 'ok-text' }, `✓ ${review.correct}`), ' ', h('span', { class: 'bad-text' }, `✗ ${review.wrong}`), ' ', h('span', { class: 'muted' }, `– ${review.blank}`)) : null;
+  if (review) {
+    answeredEl.textContent = '';
+    sheetWrap.querySelector('.ex-side-head b').textContent = 'Cevap anahtarı';
+    sheet.prepend(h('div', { class: 'ex-legend small' },
+      h('span', {}, h('i', { class: 'ex-bub key' }, 'A'), ' doğru cevap'), h('span', {}, h('i', { class: 'ex-bub wrong' }, 'B'), ' senin yanlışın'),
+      h('span', {}, h('b', { class: 'ex-mark ok' }, '✓'), ' doğru'), h('span', {}, h('b', { class: 'ex-mark bad' }, '✗'), ' yanlış / boş')));
+  }
+  const root = h('div', { class: 'ex-root' + (review ? ' review' : '') },
     h('header', { class: 'ex-top' },
-      quitBtn, h('div', { class: 'ex-title' }, ex.title), timerEl, sheetToggle, finishBtn),
+      review ? backBtn : quitBtn, h('div', { class: 'ex-title' }, ex.title), review ? summary : timerEl, sheetToggle, review ? null : finishBtn),
     toolbar,
     h('div', { class: 'ex-body' }, viewer, sheetWrap));
   mount(root);
@@ -426,6 +454,7 @@ async function resultView(r, extra = {}) {
   const scored = r.score != null;
   if (extra.fresh && r.stars) celebrate(`📄 Deneme puanı +${r.stars} ⭐`, 4000);
   const pct = n ? Math.round((r.correct / n) * 100) : 0;
+  const pdfBtn = ex.pdf_path || extra.bytes ? h('button', { class: 'btn', type: 'button', onclick: (e) => busy(e.currentTarget, () => openReview(r, extra)) }, '📄 Cevaplarımı PDF üzerinde gör') : null;
   const dl = extra.bytes ? h('button', { class: 'btn secondary', type: 'button', onclick: (e) => busy(e.currentTarget, () => downloadAnnotated(ex, extra.bytes, extra.strokes)) },
     extra.strokes?.size ? '⬇️ Çözümlü PDF\'i indir' : '⬇️ Deneme PDF\'ini indir') : null;
   mount(
@@ -439,7 +468,7 @@ async function resultView(r, extra = {}) {
         h('div', { class: 'stat' }, h('div', { class: 'stat-val' }, r.blank), h('div', { class: 'stat-label' }, 'Boş')),
         h('div', { class: 'stat info' }, h('div', { class: 'stat-val' }, dur(r.elapsed_s)), h('div', { class: 'stat-label' },
           r.overtime_s > 30 ? `Süre (+${dur(r.overtime_s)} ek)` : 'Süre'))),
-      extra.fresh && r.stars ? h('div', { class: 'pts-earned' }, h('span', { class: 'pts-chip' }, `+${r.stars} ⭐`), h('span', { class: 'muted small' }, ' puan kazandın')) : null,
+      (extra.fresh || extra.shownStars) && r.stars ? h('div', { class: 'pts-earned' }, h('span', { class: 'pts-chip' }, `+${r.stars} ⭐`), h('span', { class: 'muted small' }, ' puan kazandın')) : null,
       extra.fresh && !r.stars ? h('p', { class: 'muted small' }, '⭐ Deneme puanı her denemenin ilk çözümünde verilir.') : null),
     (r.sections || []).length ? h('div', { class: 'card ex-secs' },
       h('h3', {}, 'Bölüm bölüm'),
@@ -462,11 +491,29 @@ async function resultView(r, extra = {}) {
       })),
       h('p', { class: 'muted small' }, 'Yeşil: doğru · Kırmızı: yanlış (yanında doğru şık) · Gri: boş')),
     h('div', { class: 'menu-actions' },
+      pdfBtn,
       dl,
       h('button', { class: 'btn', type: 'button', onclick: () => go('denemeler') }, 'Denemelere dön'),
       h('button', { class: 'btn secondary', type: 'button', onclick: () => go('deneme-istatistik') }, '🎯 Genel durumum ve istatistikler')),
     extra.fresh && extra.strokes?.size ? h('p', { class: 'muted small center' }, 'Kalem çizimlerin sadece bu ekranda duruyor; saklamak istersen şimdi indir.') : null,
   );
+}
+
+// Bitmiş çözümü PDF'in yanında cevap anahtarıyla göster
+async function openReview(r, extra) {
+  let bytes = extra.bytes;
+  try {
+    if (!bytes) {
+      const { data: signed, error } = await sb.storage.from('exams').createSignedUrl(r.exam.pdf_path, 3600);
+      if (error) throw error;
+      const res = await fetch(signed.signedUrl);
+      if (!res.ok) throw new Error('PDF indirilemedi (' + res.status + ')');
+      bytes = new Uint8Array(await res.arrayBuffer());
+    }
+  } catch (e) { return toast(errText(e), 5000); }
+  const strokes = extra.strokes || new Map();
+  const back = { ...extra, bytes, strokes, fresh: false, shownStars: extra.fresh ? r.stars : extra.shownStars };
+  runExam(null, r.exam, { id: r.id, answers: r.answers, timer: 'none' }, bytes, { review: r, strokes, onBack: () => resultView(r, back) });
 }
 
 // Orijinal PDF + kalem çizimleri
