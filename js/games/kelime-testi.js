@@ -113,6 +113,7 @@ async function test(cfg, words, data, me, rs = null) {
     const pct = total ? Math.round((totalCorrect / total) * 100) : 0;
     resultView({
       title: GAME.title,
+      award: { me, game: GAME.id, total, correct: totalCorrect },
       stats: {
         emoji: hard.length ? '💪' : '🏆',
         headline: hard.length ? 'Test bitti! Birkaç kelime daha çalışmak istiyor.' : 'Tebrikler, tüm kelimeleri tamamladın!',
