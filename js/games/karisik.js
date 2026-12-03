@@ -104,6 +104,7 @@ async function play(cfg, plan, data, me, rs = null) {
     const sentWrong = wrong.filter((x) => x.k === 'cumle');
     resultView({
       title: GAME.title,
+      award: { me, game: GAME.id, total: plan.length, correct },
       stats: {
         emoji: pct >= 80 ? '🏆' : pct >= 50 ? '👏' : '💪',
         headline: pct >= 80 ? 'Harika!' : pct >= 50 ? 'Güzel gidiyor!' : 'Pratik yaptıkça gelişeceksin!',
