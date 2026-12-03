@@ -710,6 +710,11 @@ code { background: #ecebf7; padding: 1px 6px; border-radius: 6px; font-size: .95
 .cat-meter { height: 6px; border-radius: 99px; background: #eceae3; overflow: hidden; margin-top: 6px; }
 .cat-fill { height: 100%; background: var(--ok); border-radius: 99px; }
 .cat-table { display: grid; margin-top: 6px; }
+.cat-details { margin-top: 4px; }
+.cat-details > summary { cursor: pointer; font-weight: 600; color: var(--brand); padding: 8px 0; list-style: none; display: flex; align-items: center; gap: 6px; }
+.cat-details > summary::-webkit-details-marker { display: none; }
+.cat-details > summary::before { content: "▸"; transition: transform .15s; }
+.cat-details[open] > summary::before { transform: rotate(90deg); }
 .cat-row { display: grid; grid-template-columns: 1fr auto auto auto; gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; }
 .cat-row > :not(:first-child) { text-align: right; min-width: 52px; }
 .cat-row.head { border-top: 0; color: var(--muted); font-size: 12px; padding-bottom: 4px; }
@@ -971,6 +976,7 @@ form.card + form.card { margin-top: 16px; }
 :root[data-theme="dark"] .cat-fill { background: var(--ok); border-radius: 99px; }
 :root[data-theme="dark"] .cat-row { border-top: 1px solid var(--line); }
 :root[data-theme="dark"] .cat-row.head { border-top: 0; color: var(--muted); }
+:root[data-theme="dark"] .cat-details > summary { color: var(--brand-2); }
 :root[data-theme="dark"] .logo-mark { box-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
 :root[data-theme="dark"] #toast { background: #34366a; }
 .theme-btn { min-width: 44px; }
