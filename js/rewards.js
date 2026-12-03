@@ -34,7 +34,7 @@ async function share(c) {
 }
 
 const MILESTONES = [[10, 20, '🌱'], [50, 50, '🥉'], [100, 100, '🥈'], [250, 200, '🥇'], [500, 400, '🏆'], [1000, 800, '👑'], [2000, 1000, '💎']];
-const REASON = { game: '🎮', daily: '☀️', time: '⏱️', milestone: '🏅', room: '👥', challenge: '🏁' };
+const REASON = { game: '🎮', daily: '☀️', time: '⏱️', milestone: '🏅', room: '👥', challenge: '🏁', exam: '📄' };
 
 // ================================================================ Puanlarım
 export async function pointsScreen() {
@@ -78,13 +78,14 @@ export async function pointsScreen() {
         h('li', {}, '⏱️ Her gün sana özel 10–30 dakikalık bir süre hedefi çıkar. Uygulamada o kadar aktif kalırsan +25.'),
         h('li', {}, '🏅 10, 50, 100, 250, 500, 1000… kelime öğrendiğinde kilometre taşı ödülü.'),
         h('li', {}, '👥 Birlikte Oyna\'da 1. +20, 2. +10, 3. +5 (en az 2 kişilik odada).'),
-        h('li', {}, '🏁 Meydan okumada hedefe ulaşırsan bonus puan.'))),
+        h('li', {}, '🏁 Meydan okumada hedefe ulaşırsan bonus puan.'),
+        h('li', {}, '📄 Bir denemeyi ilk kez çözdüğünde her doğru 1 puan (en az 5 doğruda +10).'))),
 
     h('h3', { class: 'sub-h' }, 'Puan geçmişi'),
     log.length ? h('div', { class: 'card pts-log' }, log.slice(0, 100).map((x) => h('div', { class: 'pts-log-row' },
       h('span', { class: 'pts-log-ico', 'aria-hidden': 'true' }, REASON[x.reason] || '⭐'),
       h('div', { class: 'grow' },
-        h('div', {}, { game: 'Oyun', daily: 'Günlük giriş', time: 'Süre hedefi', milestone: 'Kilometre taşı', room: 'Birlikte Oyna', challenge: 'Meydan okuma' }[x.reason] || x.reason,
+        h('div', {}, { game: 'Oyun', daily: 'Günlük giriş', time: 'Süre hedefi', milestone: 'Kilometre taşı', room: 'Birlikte Oyna', challenge: 'Meydan okuma', exam: 'Deneme' }[x.reason] || x.reason,
           x.note ? h('span', { class: 'muted' }, ' · ' + x.note) : null),
         h('div', { class: 'muted small' }, dateText(x.created_at))),
       h('b', { class: 'ok-text' }, `+${fmt(x.points)}`))))
