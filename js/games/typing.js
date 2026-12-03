@@ -40,6 +40,7 @@ export async function runTyping(game, cfg, words, data, me, rs = null) {
     const pct = Math.round((n('dogru') / Math.max(1, words.length - n('atlandi'))) * 100); // hata bildirilenler sayılmaz
     resultView({
       title: game.title,
+      award: { me, game: game.id, total: words.length - n('atlandi'), correct: n('dogru') },
       stats: {
         emoji: pct >= 80 ? '🏆' : pct >= 50 ? '👏' : '💪',
         headline: n('bos') ? 'Oyun bitti.' : pct >= 80 ? 'Harika yazıyorsun!' : 'Pratik yaptıkça gelişeceksin!',
