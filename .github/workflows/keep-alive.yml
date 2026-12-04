@@ -1,0 +1,30 @@
+# Supabase ücretsiz planı 7 gün hiç kullanılmayan projeyi duraklatır.
+# Bu görev 3 günde bir veritabanından küçük bir okuma yapar (hiçbir şey yazmaz).
+# Kullandığı anahtar, sitede zaten herkese açık olan publishable anahtardır.
+name: Veritabanını uyanık tut
+
+on:
+  schedule:
+    - cron: '17 6 */3 * *'   # her 3 günde bir, 06:17 UTC (09:17 Türkiye)
+  workflow_dispatch:          # Actions sekmesinden elle de çalıştırılabilir
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Supabase'e küçük bir okuma isteği gönder
+        env:
+          SUPABASE_URL: https://wuquivtivqfttynbxjrt.supabase.co
+          SUPABASE_KEY: sb_publishable_iyupDxy1x3KVMJoTHLSxRw_ZPBhZNCN
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o /tmp/r.json -w '%{http_code}' "$SUPABASE_URL/rest/v1/categories?select=id&limit=1" -H "apikey: $SUPABASE_KEY")
+            echo "Deneme $i: HTTP $code"
+            if [ "$code" = "200" ]; then echo "Veritabanı uyanık."; exit 0; fi
+            sleep 20
+          done
+          echo "::error::Supabase yanıt vermedi. Proje duraklatılmış olabilir; Supabase panelinden 'Resume project' ile aç."
+          exit 1
