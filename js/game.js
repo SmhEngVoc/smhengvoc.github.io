@@ -3,7 +3,8 @@ import { sb, trError } from './sb.js';
 import { gamePointsBox } from './points.js';
 import { h, mount, toast, busy, message } from './ui.js';
 import { go } from './app.js';
-import { setFeedbackContext, gameNow } from './feedback.js';
+import { setFeedbackContext, gameNow, deletedWords } from './feedback.js';
+import { pushPrev, resetPrev } from './prevq.js';
 import { speak, speakBtn, stopSpeaking, speechSettings, saveSpeech } from './speech.js';
 import { saveGame, deleteSave, getSave, byIds, ago } from './saves.js';
 import { loadLists, neverSet, oftenSet, playableLists, LIST_ICON, PICK_KEY } from './lists.js';
@@ -192,7 +193,7 @@ export function buildQuestion(w, type, nOptions, testWords, allWords) {
 
 // ---------------------------------------------------------------- kayıt
 export async function recordAnswer(me, wordId, game, ok) {
-  if (me.isGuest) return;
+  if (me.isGuest || deletedWords.has(wordId)) return;
   const { error } = await sb.rpc('record_answer', { p_word_id: wordId, p_game: game, p_correct: ok });
   if (error) console.warn('Cevap kaydedilemedi:', error.message);
 }
@@ -522,9 +523,15 @@ export function questionView({ title, progress, q, onAnswer, onNext, onSkip, onQ
     if (!o.correct) optButtons.forEach((x, i) => q.options[i].correct && x.classList.add('right'));
     optButtons.forEach((x) => (x.disabled = true));
     onAnswer?.(o.correct, o.text);
+    pushPrev([qCard, optsBox], { word: q.word, sentence: q.type === 'cumle' ? q.prompt : null });
     setTimeout(() => { clearInterval(tick); onNext?.(); }, o.correct ? 700 : 1600);
   }));
   const buttons = optButtons.map((b, idx) => h('div', { class: 'option-row' }, b, speakBtn(q.options[idx].text, q.optLang)));
+  const qCard = h('div', { class: 'question card' },
+    badge && h('div', { class: 'q-badge' }, badge),
+    h('div', { class: 'q-label' }, promptLabel),
+    h('div', { class: 'q-prompt' + (q.type === 'desc_en' ? ' long' : '') }, q.promptNode || q.prompt, speakBtn(q.speakText ?? q.prompt, q.promptLang, 'big')));
+  const optsBox = h('div', { class: 'options' }, buttons);
 
   mount(
     h('div', { class: 'game-top' },
@@ -534,11 +541,8 @@ export function questionView({ title, progress, q, onAnswer, onNext, onSkip, onQ
       h('div', { class: 'game-title' }, title),
       timer),
     h('div', { class: 'progress-text' }, progress),
-    h('div', { class: 'question card' },
-      badge && h('div', { class: 'q-badge' }, badge),
-      h('div', { class: 'q-label' }, promptLabel),
-      h('div', { class: 'q-prompt' + (q.type === 'desc_en' ? ' long' : '') }, q.promptNode || q.prompt, speakBtn(q.speakText ?? q.prompt, q.promptLang, 'big'))),
-    h('div', { class: 'options' }, buttons),
+    qCard,
+    optsBox,
   );
   // Bu kelime için hata bildirilirse soru sayılmaz, sıradakine geçilir
   if (q.word) setFeedbackContext({
@@ -563,6 +567,7 @@ export function confirmQuit(text = 'Oyundan çıkmak istiyor musun? Oyunun kayde
 
 // ---------------------------------------------------------------- sonuç ekranı
 export function resultView({ title, stats, wrongItems = [], wrongTitle = 'Yanlış bildiklerin', extra, actions, award }) {
+  resetPrev();
   mount(
     gameTop(title),
     h('div', { class: 'result card' },
