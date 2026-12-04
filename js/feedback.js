@@ -105,10 +105,11 @@ export async function refreshDot() {
 }
 
 // ---------------------------------------------------------------- pencere
-export async function openFeedback() {
+// over: oyunda o an ekranda olmayan bir kelime için (ör. önceki soru) { word } verilebilir; o zaman soru atlanmaz
+export async function openFeedback(over = null) {
   const me = await getProfile();
   if (!me) return;
-  const c = liveCtx();
+  const c = over || liveCtx();
   pause();
   const body = h('div', { class: 'fb-body' });
   const close = () => { bg.remove(); resume(); document.removeEventListener('keydown', esc); };
@@ -159,12 +160,12 @@ export async function openFeedback() {
             const { error } = await sb.from('feedback').insert({ kind: 'kelime', word_id: c.word.id, proposed: data, message: note.value.trim() || null });
             if (error) return slot.replaceChildren(message('error', limitMsg(error)));
             if (me.isAdmin) Object.assign(c.word, data); // oyundaki kopya da güncellensin
-            sentDone(me.isAdmin ? 'Kelime güncellendi.' : 'Önerin admine gönderildi. Bu soru sayılmadı.');
+            sentDone(me.isAdmin ? 'Kelime güncellendi.' : 'Önerin admine gönderildi.' + (c.onSent ? ' Bu soru sayılmadı.' : ''));
             c.onSent?.();
           });
         },
       },
-      h('p', { class: 'muted' }, 'Hatalı bilgiyi düzelt ve gönder. ' + (me.isAdmin ? 'Admin olduğun için değişiklik hemen kaydedilir.' : 'Admin onaylarsa kelime güncellenir.') + ' Bu soruya verdiğin cevap sayılmaz.'),
+      h('p', { class: 'muted' }, 'Hatalı bilgiyi düzelt ve gönder. ' + (me.isAdmin ? 'Admin olduğun için değişiklik hemen kaydedilir.' : 'Admin onaylarsa kelime güncellenir.') + (c.onSent ? ' Bu soruya verdiğin cevap sayılmaz.' : '')),
       form.node, note, slot, h('div', { class: 'modal-actions' }, send)));
     } else {
       body.replaceChildren(h('p', { class: 'muted' }, 'Yükleniyor…'));
