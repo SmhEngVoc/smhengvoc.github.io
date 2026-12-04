@@ -1443,3 +1443,27 @@ body.cw-on .look-fab, body.ex-on .look-fab, body.feed-on .look-fab { display: no
 .look-modal textarea { width: 100%; box-sizing: border-box; margin-bottom: 6px; }
 :root[data-theme="dark"] .look-link { color: var(--brand-2); border-color: var(--brand-2); }
 :root[data-theme="dark"] .look-link:hover { background: #2a2c5c; }
+.look-admin { padding-top: 10px; border-top: 1px dashed var(--line); align-items: center; }
+.look-admin .look-links { align-items: center; }
+.feed-card.fc-deleted { opacity: .35; filter: grayscale(1); }
+.wmatch { margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46ch; }
+
+/* önceki soru */
+.prev-fab { position: fixed; left: max(16px, env(safe-area-inset-left)); bottom: max(16px, env(safe-area-inset-bottom)); z-index: 40;
+  height: 44px; padding: 0 16px; border-radius: 999px; border: 2px solid var(--brand); background: var(--card); color: var(--brand);
+  font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; box-shadow: 0 6px 18px rgba(29, 31, 63, .22); }
+.prev-fab[hidden] { display: none; }
+body.cw-on .prev-fab, body.ex-on .prev-fab { display: none; }
+.prev-modal { max-width: 560px; max-height: 88vh; overflow: auto; }
+.prev-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.prev-body { pointer-events: none; display: grid; gap: 10px; }
+.prev-body .question { margin: 0; }
+.prev-body .options { margin: 0; }
+.prev-body .option:disabled, .prev-body .tf-btn:disabled { opacity: 1; }
+.prev-nav { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.prev-note { font-size: 15px; text-align: center; }
+.prev-note.ok { color: #1b7f4b; }
+.prev-note.bad { color: #b4232c; }
+:root[data-theme="dark"] .prev-fab { color: var(--brand-2); border-color: var(--brand-2); }
+:root[data-theme="dark"] .prev-note.ok { color: #6fdc9f; }
+:root[data-theme="dark"] .prev-note.bad { color: #ff8a8f; }
