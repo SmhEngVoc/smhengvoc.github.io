@@ -27,15 +27,27 @@ export function canSpeak(lang) {
   return !!pickVoice(lang);
 }
 
-export function speak(text, lang = 'en') {
-  if (!supported || !text) return;
-  speechSynthesis.cancel();
+function utter(text, lang) {
   const u = new SpeechSynthesisUtterance(String(text));
   const voice = pickVoice(lang);
   if (voice) u.voice = voice;
   u.lang = voice?.lang || (lang === 'tr' ? 'tr-TR' : speechSettings.accent === 'gb' ? 'en-GB' : 'en-US');
   u.rate = speechSettings.rate === 'slow' ? 0.7 : 1;
-  speechSynthesis.speak(u);
+  return u;
+}
+
+export function speak(text, lang = 'en') {
+  if (!supported || !text) return;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(utter(text, lang));
+}
+
+// Birden fazla metni sırayla oku: [[metin, dil], ...]. Önceki okumayı keser.
+// Cihazda Türkçe ses yoksa Türkçe parçalar atlanır.
+export function speakSeq(items) {
+  if (!supported) return;
+  speechSynthesis.cancel();
+  for (const [text, lang] of items) if (text && canSpeak(lang)) speechSynthesis.speak(utter(text, lang));
 }
 
 export const stopSpeaking = () => supported && speechSynthesis.cancel();
