@@ -3,6 +3,7 @@ import { sb, authState, onAuth, getProfile } from './sb.js';
 import { h, mount, brand, toast } from './ui.js';
 import { loginScreen, signupScreen, verifyScreen, forgotScreen, newPasswordScreen } from './auth.js';
 import { feedbackFab, showFab, setFeedbackContext } from './feedback.js';
+import { tagFab, setTagMember } from './lists.js';
 import { listSaves, deleteSave, ago } from './saves.js';
 import { installButton } from './install.js';
 import { homePointsBox, startActivity } from './points.js';
@@ -46,6 +47,7 @@ const PRIVATE = {
   ilerleme: async () => (await import('./progress.js')).progressScreen(),
   profil: async () => (await import('./profile.js')).profileScreen(),
   puanlar: async () => (await import('./rewards.js')).pointsScreen(),
+  listelerim: async () => (await import('./lists.js')).listsScreen(),
   denemeler: async () => (await import('./exam.js')).examsScreen(),
   'deneme-coz': async (p) => (await import('./exam.js')).examSolveScreen(p),
   'deneme-sonuc': async (p) => (await import('./exam.js')).examResultScreen(p),
@@ -71,6 +73,7 @@ async function render() {
   const p = params; params = {};
   setFeedbackContext(null);
   showFab(!!session && !!PRIVATE[name] && name !== 'yeni-sifre');
+  if (session) getProfile().then(setTagMember).catch(() => {}); else setTagMember(null);
 
   if (authState.recovery && session) { authState.recovery = false; return newPasswordScreen(); }
   if (session && await isDisabled(session)) {
@@ -216,6 +219,7 @@ async function menuScreen() {
     h('div', { class: 'games' }, games),
     h('div', { class: 'menu-actions' },
       !me.isGuest && h('button', { class: 'btn secondary', type: 'button', onclick: () => go('ilerleme') }, '📈 İlerlemem'),
+      !me.isGuest && h('button', { class: 'btn secondary', type: 'button', onclick: () => go('listelerim') }, '🏷️ Listelerim'),
       !me.isGuest && h('button', { class: 'btn secondary', type: 'button', onclick: () => go('profil') }, '👤 Profilim'),
       me.isAdmin && h('button', { class: 'btn', type: 'button', onclick: () => go('admin') }, '🛠️ Admin paneli')),
     installButton({ compact: true }),
@@ -251,7 +255,7 @@ async function start() {
   render();
 }
 
-document.body.append(feedbackFab());
+document.body.append(feedbackFab(), tagFab());
 window.addEventListener('hashchange', render);
 onAuth((event) => {
   if (event === 'PASSWORD_RECOVERY') newPasswordScreen();
