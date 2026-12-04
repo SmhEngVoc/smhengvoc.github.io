@@ -4,6 +4,7 @@ import { h, mount, brand, toast } from './ui.js';
 import { loginScreen, signupScreen, verifyScreen, forgotScreen, newPasswordScreen } from './auth.js';
 import { feedbackFab, showFab, setFeedbackContext } from './feedback.js';
 import { tagFab, setTagMember } from './lists.js';
+import { lookFab } from './lookup.js';
 import { listSaves, deleteSave, ago } from './saves.js';
 import { installButton } from './install.js';
 import { homePointsBox, startActivity } from './points.js';
@@ -257,7 +258,7 @@ async function start() {
   render();
 }
 
-document.body.append(feedbackFab(), tagFab());
+document.body.append(feedbackFab(), tagFab(), lookFab());
 window.addEventListener('hashchange', render);
 onAuth((event) => {
   if (event === 'PASSWORD_RECOVERY') newPasswordScreen();
