@@ -1008,6 +1008,8 @@ body.feed-on { overflow: hidden; }
 .fc-down { margin-top: 12px; font-weight: 800; color: var(--brand); animation: fcDown 1.4s ease-in-out infinite; }
 @keyframes fcDown { 50% { transform: translateY(8px); } }
 .feed-more { height: 1px; }
+.feed-prog { font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.feed-mute { font-size: 20px; padding: 4px 8px; }
 .feed-lock { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: 20px; }
 .feed-lock[hidden] { display: none; }
 .feed-lock .card { max-width: 420px; text-align: center; }
