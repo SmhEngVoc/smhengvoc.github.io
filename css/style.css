@@ -1467,3 +1467,6 @@ body.cw-on .prev-fab, body.ex-on .prev-fab { display: none; }
 :root[data-theme="dark"] .prev-fab { color: var(--brand-2); border-color: var(--brand-2); }
 :root[data-theme="dark"] .prev-note.ok { color: #6fdc9f; }
 :root[data-theme="dark"] .prev-note.bad { color: #ff8a8f; }
+.prev-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.prev-acts .btn + .btn { margin-top: 0; }
+.prev-admin { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
