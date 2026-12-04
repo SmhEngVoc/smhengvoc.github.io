@@ -9,6 +9,7 @@ import { installButton } from './install.js';
 import { homePointsBox, startActivity } from './points.js';
 
 export const GAMES = [
+  { id: 'akis',           ico: '📱', name: 'Kelime Akışı',        desc: 'Aşağı kaydırdıkça yeni kelimeler, örnek cümleler ve mini testler. Sadece öğrenmek için; istatistiğe yansımaz.', wide: true, ready: true },
   { id: 'kelime-testi',   ico: '📝', name: 'Kelime Testi',        desc: 'Kartlarla çalış, eşiğe ulaşana kadar test et.', ready: true },
   { id: 'bil-bitir',      ico: '🃏', name: 'Bil Bitir',           desc: 'Desteyi eşleştirerek bitir.', ready: true },
   { id: 'zamana-karsi',   ico: '⏱️', name: 'Zamana Karşı',        desc: 'Süre bitmeden en çok kelimeyi bil.', ready: true },
@@ -21,7 +22,6 @@ export const GAMES = [
   { id: 'dogru-yanlis',   ico: '✅', name: 'Doğru mu Yanlış mı?', desc: 'Eşleşme doğru mu, hızlı karar ver.', ready: true },
   { id: 'bulmaca',        ico: '🧠', name: 'Çengel Bulmaca',      desc: 'Kesişen İngilizce kelimelerle bulmacayı çöz.', ready: true },
   { id: 'karisik',        ico: '🎲', name: 'Karışık',             desc: 'Her soru rastgele: test, cümle ya da dinleme.', ready: true },
-  { id: 'akis',           ico: '📱', name: 'Kelime Akışı',        desc: 'Aşağı kaydırdıkça yeni kelimeler, örnek cümleler ve mini testler. Sadece öğrenmek için; istatistiğe yansımaz.', wide: true, ready: true },
   { id: 'denemeler',      ico: '📄', name: 'Denemeler',           desc: 'YDS, YÖKDİL ve kelime denemelerini PDF üzerinde çöz; bölüm bölüm sonuç al.', memberOnly: true, wide: true, ready: true },
   { id: 'gunun-tekrari',  ico: '📅', name: 'Günün Tekrarı',       desc: 'Unutmak üzere olduğun kelimeler.', memberOnly: true, wide: true, ready: true },
   { id: 'oda',            ico: '👥', name: 'Birlikte Oyna',       desc: 'Oda kur ya da koda katıl, arkadaşlarınla aynı anda yarış.', memberOnly: true, wide: true, ready: true },
