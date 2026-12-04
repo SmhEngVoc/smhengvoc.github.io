@@ -8,6 +8,7 @@ import {
   fmtTime, confirmQuit, autosave, deleteSave, loadResume, byIds,
 } from '../game.js';
 import { setFeedbackContext } from '../feedback.js';
+import { pushPrev } from '../prevq.js';
 
 const GAME = {
   id: 'dogru_yanlis',
@@ -91,10 +92,12 @@ async function play(cfg, words, data, me, rs = null) {
       feedback.replaceChildren(
         h('b', {}, ok ? 'Doğru!' : 'Yanlış!'), ' ',
         isTrue ? 'Bu eşleşme doğruydu.' : h('span', {}, 'Doğrusu: ', h('b', {}, q.correct)));
+      pushPrev([pair, btns, feedback], { word: w });
       setTimeout(next, ok ? 800 : 1800);
     };
     const yes = h('button', { type: 'button', class: 'tf-btn yes', onclick: () => answer(true) }, '✓', h('small', {}, 'Doğru'));
     const no = h('button', { type: 'button', class: 'tf-btn no', onclick: () => answer(false) }, '✗', h('small', {}, 'Yanlış'));
+    const btns = h('div', { class: 'tf-buttons' }, no, yes);
     const pair = h('div', { class: 'question card tf-pair' },
       h('div', { class: 'tf-top' + (q.type === 'desc_en' ? ' long' : '') }, q.prompt, speakBtn(q.prompt, q.promptLang)),
       h('div', { class: 'tf-eq' }, '='),
@@ -109,7 +112,7 @@ async function play(cfg, words, data, me, rs = null) {
         h('span', { class: 'timer' }, `${i} / ${words.length}`)),
       h('div', { class: 'progress-text' }, `Doğru ${correct} · Yanlış ${wrong.length}`),
       pair,
-      h('div', { class: 'tf-buttons' }, no, yes),
+      btns,
       feedback,
     );
     setFeedbackContext({ word: w, el: pair, onSent: () => { if (answered) return; answered = true; skipped++; save(); next(); } });
