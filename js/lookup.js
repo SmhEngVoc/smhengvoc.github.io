@@ -1,6 +1,7 @@
 // Webde bak: kelimeyi ya da cümleyi sözlük / çeviri sitelerinde yeni sekmede açar (AI yok, anahtar yok)
-import { h } from './ui.js';
-import { currentWord, pauseGameClock, resumeGameClock } from './feedback.js';
+import { h, toast } from './ui.js';
+import { sb, getProfile, trError } from './sb.js';
+import { currentWord, pauseGameClock, resumeGameClock, deletedWords, skipCurrent } from './feedback.js';
 
 const enc = encodeURIComponent;
 const slug = (s) => enc(s.trim().toLowerCase().replace(/\s+/g, '-'));
@@ -43,6 +44,31 @@ export function openLookup(w, sentences = []) {
   const bg = h('div', { class: 'modal-bg', onclick: (e) => e.target === bg && close() }, box);
   document.body.append(bg);
   document.addEventListener('keydown', esc);
+  if (w?.id) adminTools(w, box, close);
+}
+
+// Yönetici: o an çıkan kelimeyi oyundan çıkmadan sil (iki adımlı onay)
+async function adminTools(w, box, close) {
+  const me = await getProfile().catch(() => null);
+  if (!me?.isAdmin || !box.isConnected) return;
+  const del = h('button', { type: 'button', class: 'btn danger small' }, '🗑 Bu kelimeyi sil');
+  const note = h('span', { class: 'muted small' }, 'Kullanıcı istatistikleri de silinir.');
+  let armed = false;
+  del.addEventListener('click', async () => {
+    if (deletedWords.has(w.id)) return;
+    if (!armed) { armed = true; del.textContent = `Emin misin? "${w.en}" silinsin`; note.textContent = 'Geri alınamaz. Onaylamak için tekrar dokun.'; return; }
+    del.disabled = true;
+    const { error } = await sb.from('words').delete().eq('id', w.id);
+    if (error) { del.disabled = false; return toast(trError(error), 4000); }
+    deletedWords.add(w.id);
+    const live = currentWord()?.id === w.id;
+    close();
+    toast(`🗑 "${w.en}" silindi.`);
+    document.querySelectorAll('.feed-card').forEach((c) => c.getAttribute('aria-label') === w.en && c.classList.add('fc-deleted'));
+    if (live) skipCurrent();
+  });
+  box.insertBefore(h('div', { class: 'look-sec look-admin' }, h('div', { class: 'look-label' }, '🛠️ Yönetici'),
+    h('div', { class: 'look-links' }, del, note)), box.lastChild);
 }
 
 // Kelimesi olmayan oyunlar (Cümle Tamamlama) bakılacak cümleyi bildirir; el ekrandan kalkınca geçersiz
