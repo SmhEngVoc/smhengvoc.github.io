@@ -72,6 +72,9 @@ let ctx = null;
 export function setFeedbackContext(c) { ctx = c; }
 const liveCtx = () => (ctx?.word && ctx.el?.isConnected ? ctx : null);
 export const currentWord = () => liveCtx()?.word || null;
+// Admin oyunda kelimeyi silerse: kelime bu oturumda kaydedilmez, cevaplanmamış soru atlanır
+export const deletedWords = new Set();
+export function skipCurrent() { liveCtx()?.onSent?.(); }
 
 // Form açıkken oyun saati durur: süreli oyunlar Date.now() yerine gameNow() kullanır
 let pausedTotal = 0, pausedAt = null;
