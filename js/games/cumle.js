@@ -3,6 +3,7 @@ import { h, mount, toast, busy, message } from '../ui.js';
 import { go } from '../app.js';
 import { sb, getProfile, trError } from '../sb.js';
 import { speakBtn } from '../speech.js';
+import { openLookup, setLookupSentence } from '../lookup.js';
 import {
   shuffle, chips, section, speechPanel, gameTop, questionView, resultView, useGuestPlay, guestRemaining,
   autosave, deleteSave, loadResume, byIds, resumeBanner,
@@ -211,6 +212,7 @@ function play(cfg, sentences, data, me, rs = null) {
         h('h3', {}, 'Yanlış yaptığın cümleler'),
         wrong.map(({ s, blanks, chosen }) => h('div', { class: 'wrong-item sentence-item' },
           h('div', {}, sentenceParts(s, blanks, true).node, speakBtn(s.sentence, 'en'),
+            h('button', { type: 'button', class: 'linklike look-inline', style: 'text-decoration:none;margin-left:6px', 'aria-label': 'Cümleyi webde bak', title: 'Webde bak', onclick: () => openLookup(null, [s.sentence]) }, '🔎'),
             h('div', { class: 'muted' }, 'Senin cevabın: ', h('s', {}, chosen)))))) : null,
       actions: [
         h('button', { class: 'btn', type: 'button', onclick: () => cumleScreen() }, 'Tekrar oyna'),
@@ -237,6 +239,7 @@ function play(cfg, sentences, data, me, rs = null) {
         if (ok) correct++; else wrong.push({ s, blanks: q.blanks, chosen });
         save();
         node.replaceChildren(...sentenceParts(s, q.blanks, true).node.childNodes); // doğru hali göster
+        setLookupSentence(s.sentence, node); // cevaptan sonra 🔎 ile cümle webde aranabilir
       },
       onNext: next,
       onQuit: () => go('menu'),
