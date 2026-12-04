@@ -172,14 +172,26 @@ function bulkSelect({ table, noun, list, filtered, warn = '', done }) {
 
 // ================================================================ KELİMELER
 const PAGE = 30;
-const wq = { q: '', level: '', cat: '', page: 0 };
+const wq = { q: '', in: 'all_txt', level: '', cat: '', page: 0 };
+const WQ_IN = [['all_txt', 'Her yerde'], ['en', 'İngilizce'], ['tr_txt', 'Türkçe anlam'], ['syn_txt', 'Eş anlamlı'], ['ex_txt', 'Örnek cümle']];
+
+// Arama İngilizce kelimede ya da Türkçe anlamda değil de eş anlamlı, örnek cümle veya açıklamada eşleştiyse nerede olduğunu göster
+function matchNote(w, q) {
+  if (!q) return null;
+  const low = q.toLocaleLowerCase('tr');
+  const has = (t) => String(t || '').toLocaleLowerCase('tr').includes(low);
+  if (has(w.en) || w.tr.some(has)) return null;
+  const hit = [['Eş anlamlı', w.synonyms.find(has)], ['Örnek', (w.examples || []).find(has)], ['Açıklama', has(w.description) ? w.description : null]].find(([, t]) => t);
+  return hit ? h('div', { class: 'muted small wmatch' }, hit[0] + ': ' + hit[1]) : null;
+}
 
 function wordsTab() {
   const list = h('div', { class: 'wlist' }, h('p', { class: 'muted' }, 'Yükleniyor…'));
   const info = h('p', { class: 'muted' });
   const pager = h('div', { class: 'pager' });
 
-  const search = h('input', { type: 'search', placeholder: 'İngilizce kelime ara', value: wq.q, class: 'grow' });
+  const search = h('input', { type: 'search', placeholder: 'Kelime ara (İngilizce, Türkçe, eş anlam, örnek…)', value: wq.q, class: 'grow', 'aria-label': 'Kelime ara' });
+  const inSel = select(WQ_IN, wq.in, (v) => { wq.in = v; if (wq.q) { wq.page = 0; clearSel(); load(); } });
   let timer;
   search.addEventListener('input', () => {
     clearTimeout(timer);
@@ -192,7 +204,7 @@ function wordsTab() {
 
   const filtered = (cols) => {
     let q = sb.from('words').select(cols, { count: 'exact' });
-    if (wq.q) q = q.ilike('en', `%${wq.q.replace(/[%_\\]/g, (m) => '\\' + m)}%`);
+    if (wq.q) q = q.ilike(wq.in, `%${wq.q.replace(/[%_\\]/g, (m) => '\\' + m)}%`);
     if (wq.level) q = q.eq('level', wq.level);
     if (wq.cat === 'none') q = q.is('category_id', null);
     else if (wq.cat) q = q.eq('category_id', wq.cat);
@@ -206,14 +218,14 @@ function wordsTab() {
   const clearSel = bulk.clear;
 
   shell(
-    h('div', { class: 'toolbar' }, search, levelSel, catSel,
+    h('div', { class: 'toolbar' }, search, inSel, levelSel, catSel,
       h('button', { class: 'btn small', type: 'button', onclick: () => wordForm() }, '+ Yeni kelime')),
     info, bulk.bar, list, pager,
   );
 
   async function load() {
     const from = wq.page * PAGE;
-    const { data, count, error } = await filtered('id, en, tr, types, level, category_id').order('en').range(from, from + PAGE - 1);
+    const { data, count, error } = await filtered('id, en, tr, types, level, category_id, synonyms, examples, description').order('en').range(from, from + PAGE - 1);
     if (error) return list.replaceChildren(message('error', trError(error)));
 
     info.textContent = count ? `${count} kelime` : '';
@@ -221,7 +233,8 @@ function wordsTab() {
       h('button', { class: 'wrow', type: 'button', onclick: () => wordForm(w.id) },
         h('div', { class: 'wmain' },
           h('b', {}, w.en), ' ', h('span', { class: 'wtype' }, joinList(w.types)),
-          h('div', { class: 'wtr' }, w.tr.join(', '))),
+          h('div', { class: 'wtr' }, w.tr.join(', ')),
+          matchNote(w, wq.q)),
         h('div', { class: 'wmeta' },
           h('span', { class: 'chip' }, w.level),
           w.category_id && h('span', { class: 'chip soft' }, catName(w.category_id))))))
