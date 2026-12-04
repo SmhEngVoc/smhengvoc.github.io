@@ -7,6 +7,7 @@ import {
   setupScreen, buildQuestion, questionView, resultView, recordAnswer,
   startSession, endSession, useGuestPlay, fmtTime, gameTop, wordDetails, TYPES, autosave, deleteSave, loadResume, byIds,
 } from '../game.js';
+import { feedStudy } from '../feed.js';
 
 const MIN_ASK = 3;
 const MAX_ASK = 10;
@@ -29,7 +30,7 @@ export async function kelimeTestiScreen(p) {
     const { st, data } = r;
     if (st.phase === 'cards') {
       const words = byIds(data.words, st.ids);
-      return cardPhase(st.cfg, words, () => test(st.cfg, words, data, me), me, Math.min(st.i, words.length - 1));
+      return cardPhase(st.cfg, words, () => test(st.cfg, words, data, me), me, Math.min(st.i, words.length - 1), data);
     }
     const m = new Map(data.words.map((w) => [w.id, w]));
     const rows = st.ids.map((id, k) => ({ w: m.get(id), ...st.st[k] })).filter((x) => x.w);
@@ -39,7 +40,7 @@ export async function kelimeTestiScreen(p) {
 }
 
 function start(cfg, words, data, me) {
-  if (cfg.cards) cardPhase(cfg, words, () => test(cfg, words, data, me), me);
+  if (cfg.cards) cardPhase(cfg, words, () => test(cfg, words, data, me), me, 0, data);
   else test(cfg, words, data, me);
 }
 
@@ -53,7 +54,14 @@ function frontOf(w, type) {
   }
 }
 
-function cardPhase(cfg, words, onDone, me, from = 0) {
+function cardPhase(cfg, words, onDone, me, from = 0, data = null) {
+  // Akış biçimi: kartlar alt alta, kaydırarak
+  if (cfg.cards === 'akis') {
+    const save = (i) => autosave(me, GAME, `Kart ${i + 1} / ${words.length}`, { phase: 'cards', cfg, ids: words.map((x) => x.id), i });
+    save(from);
+    return feedStudy({ title: GAME.title, words, cats: new Map((data?.cats || []).map((c) => [c.id, c.name])), me, from, onIndex: save,
+      onDone: () => { stopSpeaking(); onDone(); } });
+  }
   let i = from;
   const show = () => {
     const w = words[i];
