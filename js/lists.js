@@ -51,6 +51,15 @@ async function setInList(st, list, wordId, on) {
     throw error;
   }
 }
+// Belirli türdeki (fav, often, never) sabit listeye ekle/çıkar
+export async function setKind(me, kind, wordId, on) {
+  const st = await loadLists(me);
+  const l = byKind(st, kind);
+  if (!l) return false;
+  await setInList(st, l, wordId, on);
+  return on;
+}
+export const inKind = (kind, wordId) => !!byKind(cache, kind)?.words.has(wordId);
 async function createList(st, name) {
   const { data, error } = await sb.rpc('list_create', { p_name: name });
   if (error) throw error;
