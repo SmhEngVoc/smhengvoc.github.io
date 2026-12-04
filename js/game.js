@@ -426,7 +426,7 @@ export async function setupScreen(game, me) {
   let cardsChips;
   if (f.includes('age') && !me.isGuest)
     rows.push(section('Kelimeler', chips([['yeni', 'Yeni kelimeler'], ['eski', 'Eski kelimeler']], cfg.age, {
-      onChange: (v) => { cfg.age = v; if (cardsChips) { cfg.cards = v === 'yeni'; cardsChips.set(cfg.cards); } refresh(); },
+      onChange: (v) => { cfg.age = v; if (cardsChips) { cfg.cards = v === 'yeni' ? (cfg.cards || true) : false; cardsChips.set(cfg.cards); } refresh(); },
     }), 'Yeni: sana hiç sorulmamış · Eski: daha önce sorulmuş'));
   filterRows.push(...rows.slice(filterStart));
   dimFilters();
@@ -438,8 +438,8 @@ export async function setupScreen(game, me) {
     rows.push(section('Eşik', chips([[0, 'Eşiksiz'], ...[30, 40, 50, 60, 70, 80, 90].map((p) => [p, '%' + p])], cfg.threshold, { onChange: bind('threshold') }),
       'Her kelime en az 3, en fazla 10 kez sorulur. Eşik seçersen kelime bu orana ulaşana kadar sorulmaya devam eder.'));
   if (f.includes('cards')) {
-    cardsChips = chips([[true, 'Göster'], [false, 'Atla']], cfg.cards, { onChange: bind('cards') });
-    rows.push(section('Kart aşaması', cardsChips, 'Testten önce kelimeleri kartlarla çalış'));
+    cardsChips = chips([[true, 'Kartlar'], ['akis', '📱 Akış'], [false, 'Atla']], cfg.cards, { onChange: bind('cards') });
+    rows.push(section('Kart aşaması', cardsChips, 'Testten önce kelimeleri çalış · Kartlar: tek tek çevir · Akış: aşağı kaydırarak gör'));
   }
 
   const guestNote = h('div');
