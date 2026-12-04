@@ -6,7 +6,8 @@ import { sb, getProfile, trError } from './sb.js';
 import { loadGameData, buildQuestion, TYPES, shuffle } from './game.js';
 import { setFeedbackContext } from './feedback.js';
 import { speakBtn, speakSeq, stopSpeaking } from './speech.js';
-import { neverSet, oftenSet, setKind, inKind, openTagSheet } from './lists.js';
+import { neverSet, oftenSet, setKind, inKind, openTagSheet, playableLists, LIST_ICON } from './lists.js';
+import { gameTop } from './game.js';
 
 const SEEN_KEY = 'mme.feed.seen';
 const MUTE_KEY = 'mme.feed.mute';
@@ -75,6 +76,21 @@ export function makeCards(me, cats) {
   const wordCard = (w) => {
     const hue = ((w.category_id || 0) * 47 + w.level.charCodeAt(1) * 13) % 360;
     const star = starBtn(w);
+    const nb = h('button', { type: 'button', class: 'fc-act fc-never', 'aria-label': 'Bir daha sorma', title: 'Bir daha sorma' }, '🚫');
+    const neverBadge = h('div', { class: 'fc-never-badge', hidden: true }, '🚫 Bu kelime artık tekli oyunlarda sorulmayacak. ',
+      h('button', { type: 'button', class: 'linklike', onclick: (e) => { e.stopPropagation(); setNever(false); } }, 'Geri al'));
+    const drawNever = () => {
+      const on = inKind('never', w.id);
+      nb.classList.toggle('on', on); nb.setAttribute('aria-pressed', String(on));
+      card.classList.toggle('nevered', on); neverBadge.hidden = !on;
+    };
+    const setNever = async (on) => {
+      if (me.isGuest) return toast('Favoriler ve listeler üyelere özel.');
+      try { await setKind(me, 'never', w.id, on); drawNever(); if (on) toast('🚫 Bir daha sorulmayacak'); }
+      catch (e) { toast(trError(e), 4000); }
+    };
+    nb.addEventListener('click', (e) => { e.stopPropagation(); setNever(!inKind('never', w.id)); });
+    nb.redraw = drawNever;
     const burst = h('div', { class: 'fc-burst', 'aria-hidden': 'true' }, '⭐');
     const card = h('section', { class: 'feed-card', style: `--fc-hue:${hue}`, 'aria-label': w.en },
       h('div', { class: 'fc-inner' },
@@ -82,6 +98,7 @@ export function makeCards(me, cats) {
           h('span', { class: 'chip soft' }, w.level),
           cats.get(w.category_id) ? h('span', { class: 'chip soft' }, cats.get(w.category_id)) : null,
           (w.types || []).length ? h('span', { class: 'fc-types' }, w.types.join(', ')) : null),
+        neverBadge,
         h('h2', { class: 'fc-word' }, w.en, speakBtn(w.en, 'en', 'fc-say')),
         h('div', { class: 'fc-tr' }, (w.tr || []).join(' · ')),
         w.description ? h('p', { class: 'fc-desc' }, w.description) : null,
@@ -91,6 +108,7 @@ export function makeCards(me, cats) {
           w.synonyms.map((s) => h('span', { class: 'chip soft' }, s))) : null),
       h('div', { class: 'fc-side' },
         star,
+        nb,
         h('button', { type: 'button', class: 'fc-act', 'aria-label': 'Listeye ekle', title: 'Listeye ekle', onclick: (e) => {
           e.stopPropagation();
           if (me.isGuest) return toast('Favoriler ve listeler üyelere özel.');
@@ -117,10 +135,54 @@ export function makeCards(me, cats) {
       }
     });
     card.star = star;
+    card.never = nb;
+    drawNever();
     cardWord.set(card, w);
     return card;
   };
   return { wordCard, cardWord };
+}
+
+const MODE_KEY = 'mme.feed.mode';
+const MODES = { yeni: '🆕 Yeni kelimeler', eski: '🔁 Eski kelimeler', karisik: '🎲 Karışık' };
+
+// Akış açılınca: yeni / eski / karışık / bir liste
+function chooseMode(me, data) {
+  return new Promise((resolve) => {
+    document.body.classList.remove('feed-on'); stopSpeaking();
+    const never = neverSet(data.lists) || new Set();
+    const ok = (w) => !never.has(w.id);
+    const counts = {
+      yeni: data.words.filter((w) => ok(w) && !data.stats.has(w.id)).length,
+      eski: data.words.filter((w) => ok(w) && data.stats.has(w.id)).length,
+      karisik: data.words.filter(ok).length,
+    };
+    const lists = playableLists(data.lists).map((l) => ({ l, n: [...l.words].filter((id) => !never.has(id)).length })).filter((x) => x.n);
+    let last = null;
+    try { last = JSON.parse(localStorage.getItem(MODE_KEY) || 'null'); } catch {}
+    const pick = (m) => { try { localStorage.setItem(MODE_KEY, JSON.stringify(m)); } catch {} resolve(m); };
+    const opt = (key, label, n, hint) => h('button', {
+      type: 'button', class: 'feed-mode' + (last?.mode === key ? ' last' : ''), disabled: !n,
+      onclick: () => pick({ mode: key }),
+    }, h('b', {}, label), h('span', { class: 'muted small' }, n ? `${n} kelime` + (hint ? ' · ' + hint : '') : 'Henüz kelime yok'));
+    mount(
+      gameTop('Kelime Akışı'),
+      h('div', { class: 'feed-choose' },
+        h('p', { class: 'muted' }, 'Aşağı kaydırdıkça kelimeler gelir, arada küçük testler çıkar. Testler istatistiğine yansımaz. Hangi kelimeler gelsin?'),
+        opt('yeni', MODES.yeni, counts.yeni, 'sana hiç sorulmamış'),
+        me.isGuest ? null : opt('eski', MODES.eski, counts.eski, 'daha önce sorulmuş'),
+        opt('karisik', MODES.karisik, counts.karisik, 'hepsi'),
+        lists.length ? h('div', { class: 'feed-lists' },
+          h('div', { class: 'muted small' }, '🏷️ Bir listem'),
+          lists.map(({ l, n }) => h('button', {
+            type: 'button', class: 'feed-mode small' + (last?.list === l.id ? ' last' : ''),
+            onclick: () => pick({ mode: 'liste', list: l.id }),
+          }, h('b', {}, `${LIST_ICON[l.kind]} ${l.name}`), h('span', { class: 'muted small' }, `${n} kelime`)))) : null,
+        h('ul', { class: 'fc-help muted small' },
+          h('li', {}, '🔊 Kartlar sırayla sesli okunur; üstteki düğmeyle sessize alabilirsin, sessizken karta dokununca okunur.'),
+          h('li', {}, '⭐ Favori · 🚫 Bir daha sorma · 🏷️ Listeye ekle (çift dokunma da favoriye ekler)'))),
+    );
+  });
 }
 
 export async function feedScreen() {
@@ -133,6 +195,15 @@ export async function feedScreen() {
   const cats = new Map(data.cats.map((c) => [c.id, c.name]));
   const never = neverSet(data.lists) || new Set();
   const often = oftenSet(data.lists) || new Set();
+  const mode = await chooseMode(me, data);
+  const listWords = mode.mode === 'liste' ? playableLists(data.lists).find((l) => l.id === mode.list)?.words : null;
+  const inMode = (w) => !never.has(w.id) && (
+    mode.mode === 'yeni' ? !data.stats.has(w.id)
+      : mode.mode === 'eski' ? data.stats.has(w.id)
+        : mode.mode === 'liste' ? !!listWords?.has(w.id) : true);
+  const modeLabel = mode.mode === 'liste'
+    ? (() => { const l = playableLists(data.lists).find((x) => x.id === mode.list); return l ? `${LIST_ICON[l.kind]} ${l.name}` : 'Liste'; })()
+    : MODES[mode.mode];
 
   // ---------------------------------------------------------------- kelime seçimi
   const seenList = readSeen();
@@ -142,8 +213,9 @@ export async function feedScreen() {
   let sinceQuiz = 0;
 
   const nextWords = (n) => {
-    let pool = data.words.filter((w) => !never.has(w.id) && !shown.has(w.id));
-    if (pool.length < n) { shown.clear(); pool = data.words.filter((w) => !never.has(w.id)); }
+    let pool = data.words.filter((w) => inMode(w) && !shown.has(w.id));
+    if (pool.length < n) { shown.clear(); pool = data.words.filter(inMode); }
+    if (!pool.length) return [];
     const weight = (w) => (often.has(w.id) ? 3 : 1) * (data.stats.has(w.id) ? 1 : 2.5)
       * (inKind('fav', w.id) ? 1.5 : 1) * (seenBefore.has(w.id) ? 0.3 : 1);
     return pool.map((w) => [w, Math.random() ** (1 / weight(w))]).sort((a, b) => b[1] - a[1]).slice(0, n).map(([w]) => w);
@@ -194,6 +266,8 @@ export async function feedScreen() {
 
   // ---------------------------------------------------------------- ekran
   const timeChip = h('span', { class: 'feed-time', hidden: true });
+  const seenNow = new Set();
+  const seenChip = h('span', { class: 'feed-count', title: 'Bu akışta gördüğün kelime sayısı' }, '👁 0');
   const lock = h('div', { class: 'feed-lock', hidden: true },
     h('div', { class: 'card' },
       h('div', { style: 'font-size:40px' }, '⏳'),
@@ -205,7 +279,8 @@ export async function feedScreen() {
   const root = h('div', { class: 'feed-root' },
     h('header', { class: 'feed-top' },
       h('button', { class: 'btn ghost small', type: 'button', onclick: () => go('menu') }, '← Menü'),
-      h('b', {}, '📱 Kelime Akışı'),
+      h('button', { class: 'btn ghost small feed-modebtn', type: 'button', title: 'Kelime seçimini değiştir', onclick: () => feedScreen() }, modeLabel, ' ▾'),
+      seenChip,
       timeChip,
       muteBtn(() => autoRead(current))),
     feed, lock);
@@ -213,14 +288,12 @@ export async function feedScreen() {
     h('section', { class: 'feed-card intro' },
       h('div', { class: 'fc-inner' },
         h('div', { style: 'font-size:56px' }, '📱'),
-        h('h2', {}, 'Kelime Akışı'),
-        h('p', {}, 'Aşağı kaydırdıkça yeni kelimeler gelir. Arada küçük testler çıkar.'),
+        h('h2', {}, modeLabel),
+        h('p', {}, 'Aşağı kaydırdıkça kelimeler gelir. Arada küçük testler çıkar; istatistiğine yansımaz.'),
         h('ul', { class: 'fc-help' },
           h('li', {}, '👆👆 Çift dokun: favorilere ekle'),
-          h('li', {}, '🔊 Her kart sırayla sesli okunur; üstteki düğmeyle sessize al'),
-          h('li', {}, '👆 Sessizdeyken karta bir kez dokun: o kart okunur'),
-          h('li', {}, '🏷️ Listelerine ekle'),
-          h('li', {}, '🧠 Testler sadece pratik; istatistiğine yansımaz.')),
+          h('li', {}, '🚫 Bir daha sorma · 🏷️ Listeye ekle'),
+          h('li', {}, '🔊 Sesli okuma açık/kapalı: üstteki düğme')),
         h('div', { class: 'fc-down' }, '↓ Kaydır'))),
     sentinel);
   addBatch();
@@ -239,8 +312,11 @@ export async function feedScreen() {
       if (!w) { current = null; stopSpeaking(); continue; }
       if (card !== current && !(left != null && left <= 0)) { current = card; autoRead(card); }
       setFeedbackContext({ word: w, el: card });
-      card.star?.redraw();
-      if (!card.classList.contains('quiz') && !seenBefore.has(w.id)) { seenBefore.add(w.id); seenList.push(w.id); writeSeen(seenList); }
+      card.star?.redraw(); card.never?.redraw();
+      if (!card.classList.contains('quiz')) {
+        if (!seenNow.has(w.id)) { seenNow.add(w.id); seenChip.textContent = `👁 ${seenNow.size}`; }
+        if (!seenBefore.has(w.id)) { seenBefore.add(w.id); seenList.push(w.id); writeSeen(seenList); }
+      }
     }
   }, { root: feed, threshold: 0.6 });
   const watch = () => feed.querySelectorAll('.feed-card:not([data-w])').forEach((c) => { c.dataset.w = '1'; io.observe(c); });
@@ -333,7 +409,7 @@ export function feedStudy({ title, words, cats, me, from = 0, onIndex, onDone })
       if (en.target !== current) { current = en.target; autoRead(current); }
       prog.textContent = `${i + 1} / ${words.length}`;
       setFeedbackContext({ word: cardWord.get(en.target), el: en.target });
-      en.target.star?.redraw();
+      en.target.star?.redraw(); en.target.never?.redraw();
       onIndex?.(i);
     }
   }, { root: feed, threshold: 0.6 });
