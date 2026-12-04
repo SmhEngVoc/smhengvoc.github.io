@@ -1010,6 +1010,22 @@ body.feed-on { overflow: hidden; }
 .feed-more { height: 1px; }
 .feed-prog { font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
 .feed-mute { font-size: 20px; padding: 4px 8px; }
+.feed-count { font-weight: 700; font-variant-numeric: tabular-nums; padding: 4px 10px; border-radius: 10px; background: rgba(255, 255, 255, .7); white-space: nowrap; }
+.feed-modebtn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.feed-choose { display: grid; gap: 10px; max-width: 520px; margin: 0 auto; }
+.feed-mode { display: grid; gap: 2px; text-align: left; padding: 14px 16px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--card);
+  font: inherit; color: inherit; cursor: pointer; }
+.feed-mode b { font-size: 17px; }
+.feed-mode.small { padding: 10px 14px; }
+.feed-mode.small b { font-size: 15px; }
+.feed-mode.last { border-color: var(--brand); }
+.feed-mode:disabled { opacity: .5; cursor: default; }
+.feed-lists { display: grid; gap: 6px; margin-top: 4px; }
+.fc-never.on { background: #fdeceb; }
+.feed-card.nevered .fc-word, .feed-card.nevered .fc-tr, .feed-card.nevered .fc-desc, .feed-card.nevered .fc-ex, .feed-card.nevered .fc-syn { opacity: .45; }
+.fc-never-badge { font-size: 14px; font-weight: 600; color: var(--bad); }
+.fc-never-badge[hidden] { display: none; }
+.linklike { border: 0; background: none; padding: 0; font: inherit; color: var(--brand); text-decoration: underline; cursor: pointer; }
 .feed-lock { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: 20px; }
 .feed-lock[hidden] { display: none; }
 .feed-lock .card { max-width: 420px; text-align: center; }
@@ -1404,3 +1420,6 @@ body.ex-on .fb-fab { display: none; }
 :root[data-theme="dark"] .fc-opt.bad { background: #d64545; border-color: #d64545; }
 :root[data-theme="dark"] .fc-qlabel { color: #ffcf7a; }
 :root[data-theme="dark"] .feed-time { background: #2a2c5c; color: var(--brand-2); }
+:root[data-theme="dark"] .feed-count { background: rgba(40, 42, 80, .9); }
+:root[data-theme="dark"] .fc-never.on { background: #43202a; }
+:root[data-theme="dark"] .linklike { color: var(--brand-2); }
