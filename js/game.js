@@ -6,6 +6,7 @@ import { go } from './app.js';
 import { setFeedbackContext, gameNow } from './feedback.js';
 import { speak, speakBtn, stopSpeaking, speechSettings, saveSpeech } from './speech.js';
 import { saveGame, deleteSave, getSave, byIds, ago } from './saves.js';
+import { loadLists, neverSet, oftenSet, playableLists, LIST_ICON, PICK_KEY } from './lists.js';
 export { deleteSave, byIds };
 
 export const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
@@ -98,21 +99,36 @@ export function resumeBanner(me, gameId) {
 
 // Tüm kelimeler + kullanıcının daha önce sorulan kelimeleri (eski/yeni ayrımı için)
 export async function loadGameData(me) {
-  const [words, cats, stats] = await Promise.all([
+  const [words, cats, stats, lists] = await Promise.all([
     fetchAll(() => sb.from('words').select('id, en, tr, description, synonyms, types, examples, level, category_id').order('id')),
     (async () => (await sb.from('categories').select('id, name').order('name')).data || [])(),
     me.isGuest ? [] : fetchAll(() => sb.from('user_word_stats').select('word_id, asked, correct, wrong, last_asked_at').order('word_id')),
+    me.isGuest ? null : loadLists(me, true).catch(() => null),
   ]);
-  return { words, cats, stats: new Map(stats.map((s) => [s.word_id, s])) };
+  return { words, cats, stats: new Map(stats.map((s) => [s.word_id, s])), lists };
 }
 
+// "Bir daha sorma" listesindeki kelimeler tekli oyunlarda hiç gelmez.
+// Bir liste seçiliyse sadece o listedeki kelimeler gelir (seviye, kategori, yeni/eski uygulanmaz).
 export function eligibleWords(data, cfg, extra = () => true) {
+  const never = neverSet(data.lists);
+  const only = cfg.list ? playableLists(data.lists).find((l) => l.id === cfg.list)?.words : null;
   return data.words.filter((w) =>
-    (!cfg.levels?.length || cfg.levels.includes(w.level)) &&
-    (!cfg.cats?.length || cfg.cats.includes(w.category_id)) &&
-    (cfg.age === 'eski' ? data.stats.has(w.id) : cfg.age === 'yeni' ? !data.stats.has(w.id) : true) &&
+    !never?.has(w.id) &&
+    (only ? only.has(w.id) : (
+      (!cfg.levels?.length || cfg.levels.includes(w.level)) &&
+      (!cfg.cats?.length || cfg.cats.includes(w.category_id)) &&
+      (cfg.age === 'eski' ? data.stats.has(w.id) : cfg.age === 'yeni' ? !data.stats.has(w.id) : true))) &&
     (!cfg.type || TYPES[cfg.type].ok(w)) &&
     extra(w));
+}
+
+// "Daha sık sor" listesindeki kelimelerin seçilme şansı 3 kat
+export function pickWords(pool, n, data) {
+  const often = oftenSet(data?.lists);
+  if (!often?.size) return shuffle(pool).slice(0, n);
+  return pool.map((w) => [w, Math.random() ** (1 / (often.has(w.id) ? 3 : 1))])
+    .sort((a, b) => b[1] - a[1]).slice(0, n).map(([w]) => w);
 }
 
 // ---------------------------------------------------------------- soru üretimi
@@ -353,6 +369,12 @@ export async function setupScreen(game, me) {
     ...game.defaults, ...saved };
   if (me.isGuest) cfg.age = 'hepsi';
   cfg.cats = cfg.cats.filter((id) => data.cats.some((c) => c.id === id));
+  let picked = null;
+  try { picked = Number(sessionStorage.getItem(PICK_KEY)) || null; sessionStorage.removeItem(PICK_KEY); } catch {}
+  if (picked) cfg.list = picked;
+  const nv = neverSet(data.lists);
+  const usable = (l) => [...l.words].filter((id) => !nv?.has(id)).length;
+  if (cfg.list && !playableLists(data.lists).some((l) => l.id === cfg.list && usable(l))) cfg.list = null;
 
   // Günün Tekrarı: kelimeler önceden seçildi, filtreler gizlenir
   const review = readReview();
@@ -387,6 +409,15 @@ export async function setupScreen(game, me) {
     if (!types.includes(cfg.type)) cfg.type = types[0];
     rows.push(section('Tür', chips(types.map((t) => [t, TYPES[t].label]), cfg.type, { onChange: bind('type') })));
   }
+  const filterRows = [];
+  const lists = rv ? [] : playableLists(data.lists).map((l) => [l, usable(l)]).filter(([, n]) => n).map(([l]) => l);
+  if (f.includes('levels') && lists.length) {
+    rows.push(section('Liste', chips([[0, 'Tüm kelimeler'], ...lists.map((l) => [l.id, `${LIST_ICON[l.kind]} ${l.name} (${usable(l)})`])], cfg.list || 0, {
+      onChange: (v) => { cfg.list = v || null; dimFilters(); refresh(); },
+    }), 'Bir liste seçersen sadece o listedeki kelimeler sorulur; seviye, kategori ve yeni/eski seçimleri uygulanmaz.'));
+  }
+  const dimFilters = () => filterRows.forEach((r) => { r.classList.toggle('dimmed', !!cfg.list); r.toggleAttribute('inert', !!cfg.list); });
+  const filterStart = rows.length;
   if (f.includes('levels'))
     rows.push(section('Seviye', chips(LEVELS.map((l) => [l, l]), cfg.levels, { multi: true, onChange: bind('levels') }), 'Hiçbiri seçili değilse hepsi'));
   if (f.includes('cats') && data.cats.length)
@@ -397,6 +428,8 @@ export async function setupScreen(game, me) {
     rows.push(section('Kelimeler', chips([['yeni', 'Yeni kelimeler'], ['eski', 'Eski kelimeler']], cfg.age, {
       onChange: (v) => { cfg.age = v; if (cardsChips) { cfg.cards = v === 'yeni'; cardsChips.set(cfg.cards); } refresh(); },
     }), 'Yeni: sana hiç sorulmamış · Eski: daha önce sorulmuş'));
+  filterRows.push(...rows.slice(filterStart));
+  dimFilters();
   if (f.includes('count'))
     rows.push(section(game.countLabel || 'Soru sayısı', countPicker(game.counts || COUNTS, cfg.count, bind('count'))));
   if (f.includes('choices'))
@@ -425,7 +458,7 @@ export async function setupScreen(game, me) {
     if (game.minWords && pool.length < game.minWords) return toast(game.minWordsMsg || `Bu oyun için en az ${game.minWords} kelime gerekiyor.`, 4000);
     if (!(await useGuestPlay(me, game.id))) return;
     if (f.includes('count') && pool.length < cfg.count) toast(`Seçtiğin filtrelerde ${pool.length} kelime var, oyun ${n} kelimeyle başlıyor.`, 4000);
-    game.onStart({ ...cfg }, shuffle(pool).slice(0, n), data, me);
+    game.onStart({ ...cfg }, shuffle(pickWords(pool, n, data)), data, me);
   }));
 
   mount(
