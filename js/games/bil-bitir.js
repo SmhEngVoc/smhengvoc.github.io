@@ -8,6 +8,7 @@ import {
   fmtTime, clock, shuffle, key, conflicts, confirmQuit, autosave, deleteSave, loadResume, byIds,
 } from '../game.js';
 import { gameNow, setFeedbackContext } from '../feedback.js';
+import { pushPrev } from '../prevq.js';
 
 const START = 13;      // başlangıç destesi
 const CAP = 32;        // rahat modda deste sınırı
@@ -182,6 +183,9 @@ async function play(cfg, words, data, me, rs = null) {
   const choose = (d, el) => {
     if (over || Date.now() < busyUntil) return;
     busyUntil = Date.now() + 650;
+    pushPrev([promptBox, d === current
+      ? h('div', { class: 'prev-note ok' }, '✓ Doğru: ', h('b', {}, d.answer))
+      : h('div', { class: 'prev-note bad' }, '✗ Senin seçimin: ', h('s', {}, d.answer), ' · Doğrusu: ', h('b', {}, current.answer))], { word: current.w });
     if (d === current) {
       stats.correct++;
       recordAnswer(me, d.w.id, GAME.id, true);
@@ -206,6 +210,7 @@ async function play(cfg, words, data, me, rs = null) {
     recordAnswer(me, current.w.id, GAME.id, false);
     current.el?.classList.add('hint');
     promptBox.append(h('div', { class: 'bb-hint' }, 'Cevap: ', h('b', {}, current.answer)));
+    pushPrev([promptBox, h('div', { class: 'prev-note' }, '💡 İpucu kullanıldı')], { word: current.w });
     setTimeout(() => { penalize(HINT_ADD, 'İpucu:'); ask(); }, HINT_MS);
   });
 
