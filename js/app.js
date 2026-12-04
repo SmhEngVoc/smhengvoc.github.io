@@ -5,6 +5,7 @@ import { loginScreen, signupScreen, verifyScreen, forgotScreen, newPasswordScree
 import { feedbackFab, showFab, setFeedbackContext } from './feedback.js';
 import { tagFab, setTagMember } from './lists.js';
 import { lookFab } from './lookup.js';
+import { prevFab, resetPrev } from './prevq.js';
 import { listSaves, deleteSave, ago } from './saves.js';
 import { installButton } from './install.js';
 import { homePointsBox, startActivity } from './points.js';
@@ -75,6 +76,7 @@ async function render() {
   const { data: { session } } = await sb.auth.getSession();
   const p = params; params = {};
   setFeedbackContext(null);
+  resetPrev();
   showFab(!!session && !!PRIVATE[name] && name !== 'yeni-sifre');
   if (session) getProfile().then(setTagMember).catch(() => {}); else setTagMember(null);
 
@@ -258,7 +260,7 @@ async function start() {
   render();
 }
 
-document.body.append(feedbackFab(), tagFab(), lookFab());
+document.body.append(feedbackFab(), tagFab(), lookFab(), prevFab());
 window.addEventListener('hashchange', render);
 onAuth((event) => {
   if (event === 'PASSWORD_RECOVERY') newPasswordScreen();
