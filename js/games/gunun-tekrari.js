@@ -51,7 +51,8 @@ export async function gununTekrariScreen() {
   let picked = [];
 
   const draw = () => {
-    picked = pickReview(data.words, data.stats, count);
+    const never = data.lists?.lists.find((l) => l.kind === 'never')?.words;
+    picked = pickReview(never?.size ? data.words.filter((w) => !never.has(w.id)) : data.words, data.stats, count);
     if (!picked.length) {
       listBox.replaceChildren(message('info', 'Henüz sana hiç kelime sorulmamış. Birkaç oyun oynadıktan sonra burada tekrar etmen gereken kelimeler çıkacak.'));
       gameBox.replaceChildren();
