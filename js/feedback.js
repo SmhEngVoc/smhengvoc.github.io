@@ -71,12 +71,14 @@ export function wordFields(w, { cats, types }) {
 let ctx = null;
 export function setFeedbackContext(c) { ctx = c; }
 const liveCtx = () => (ctx?.word && ctx.el?.isConnected ? ctx : null);
+export const currentWord = () => liveCtx()?.word || null;
 
 // Form açıkken oyun saati durur: süreli oyunlar Date.now() yerine gameNow() kullanır
 let pausedTotal = 0, pausedAt = null;
 export const gameNow = () => (pausedAt ?? Date.now()) - pausedTotal;
 const pause = () => { if (pausedAt == null) pausedAt = Date.now(); };
 const resume = () => { if (pausedAt != null) { pausedTotal += Date.now() - pausedAt; pausedAt = null; } };
+export { pause as pauseGameClock, resume as resumeGameClock };
 
 // ---------------------------------------------------------------- düğme ve bildirim noktası
 let fab, dot, lastCheck = 0;
