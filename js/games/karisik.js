@@ -8,6 +8,7 @@ import {
   fmtTime, confirmQuit, shuffle, loadGameData, autosave, deleteSave, loadResume, byIds,
 } from '../game.js';
 import { setFeedbackContext } from '../feedback.js';
+import { pushPrev } from '../prevq.js';
 import { isLetter } from './typing.js';
 
 const GAME = {
@@ -195,6 +196,7 @@ async function play(cfg, plan, data, me, rs = null) {
       msg.replaceChildren(ok ? 'Doğru! 🎉' : h('span', {}, 'Doğrusu: ', h('b', {}, text), ` (${w.tr.join(', ')})`));
       draw(true);
       answered(ok, x, w);
+      pushPrev([h('div', { class: 'question card' }, h('div', { class: 'q-label' }, 'Dinleme: duyduğun kelimeyi yaz')), boxes, msg], { word: w });
       setTimeout(next, ok ? 900 : 2200);
     };
     const slow = () => { const old = speechSettings.rate; speechSettings.rate = 'slow'; speak(text, 'en'); speechSettings.rate = old; };
