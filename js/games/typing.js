@@ -6,6 +6,7 @@ import { go } from '../app.js';
 import { stopSpeaking } from '../speech.js';
 import { resultView, startSession, endSession, fmtTime, confirmQuit, key, useGuestPlay, autosave, deleteSave, loadResume, byIds } from '../game.js';
 import { setFeedbackContext } from '../feedback.js';
+import { pushPrev } from '../prevq.js';
 
 export const isLetter = (ch) => /[a-z]/i.test(ch);
 export const letterCount = (s) => [...s].filter(isLetter).length;
@@ -103,6 +104,7 @@ export async function runTyping(game, cfg, words, data, me, rs = null) {
         msg.textContent = typed === norm(text) ? 'Doğru! 🎉' : `Kabul edildi! Aradığımız kelime: ${text}`;
         msg.className = 'type-msg ok';
         draw();
+        pushPrev([qCard, boxes, msg], { word: w });
         setTimeout(next, typed === norm(text) ? 900 : 1800);
       } else {
         attempts++;
@@ -143,10 +145,12 @@ export async function runTyping(game, cfg, words, data, me, rs = null) {
       msg.textContent = `Cevap: ${text}`;
       msg.className = 'type-msg';
       draw(); drawButtons();
+      pushPrev([qCard, boxes, msg], { word: w });
       setTimeout(next, 1800);
     });
 
     setFeedbackContext({ word: w, el: boxes, onSent: () => { if (done || over) return; done = true; results.push({ word: w, status: 'atlandi' }); save(); next(); } });
+    const qCard = h('div', { class: 'question card' }, game.prompt(w, cfg));
     mount(
       h('div', { class: 'game-top' },
         h('button', { class: 'btn ghost small', type: 'button', onclick: async () => {
@@ -154,7 +158,7 @@ export async function runTyping(game, cfg, words, data, me, rs = null) {
         } }, '✕ Çık'),
         h('div', { class: 'game-title' }, game.title),
         h('span', { class: 'timer' }, `${i} / ${words.length}`)),
-      h('div', { class: 'question card' }, game.prompt(w, cfg)),
+      qCard,
       boxes,
       h('form', { class: 'type-form', onsubmit: (e) => { e.preventDefault(); check(); } },
         input, h('button', { class: 'btn', type: 'submit' }, 'Kontrol et')),
