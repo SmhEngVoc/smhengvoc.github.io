@@ -8,6 +8,7 @@ import { setFeedbackContext } from './feedback.js';
 import { speakBtn, speakSeq, stopSpeaking } from './speech.js';
 import { neverSet, oftenSet, setKind, inKind, openTagSheet, playableLists, LIST_ICON } from './lists.js';
 import { gameTop } from './game.js';
+import { openLookup } from './lookup.js';
 
 const SEEN_KEY = 'mme.feed.seen';
 const MUTE_KEY = 'mme.feed.mute';
@@ -113,7 +114,11 @@ export function makeCards(me, cats) {
           e.stopPropagation();
           if (me.isGuest) return toast('Favoriler ve listeler üyelere özel.');
           openTagSheet(w);
-        } }, '🏷️')),
+        } }, '🏷️'),
+        h('button', { type: 'button', class: 'fc-act', 'aria-label': 'Webde bak', title: 'Webde bak (sözlük, çeviri)', onclick: (e) => {
+          e.stopPropagation();
+          openLookup(w);
+        } }, '🔎')),
       burst);
     // Sırayla sesli okuma: kelime, Türkçe anlamlar, açıklama, örnek cümleler
     card.readAll = () => speakSeq([[w.en, 'en'], [(w.tr || []).join(', '), 'tr'], [w.description, 'en'],
