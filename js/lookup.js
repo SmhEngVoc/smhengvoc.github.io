@@ -18,7 +18,7 @@ const SENT_SITES = [
 const links = (sites, text) => h('div', { class: 'look-links' }, sites.map(([name, url]) =>
   h('a', { class: 'look-link', href: url(text), target: '_blank', rel: 'noopener noreferrer' }, name, ' ↗')));
 
-export function openLookup(w) {
+export function openLookup(w, sentences = []) {
   pauseGameClock();
   const close = () => { bg.remove(); document.removeEventListener('keydown', esc); resumeGameClock(); refresh(); };
   const esc = (e) => { if (e.key === 'Escape') close(); };
@@ -29,14 +29,14 @@ export function openLookup(w) {
       if (!t) return own.focus();
       window.open(url(t), '_blank', 'noopener');
     } }, name, ' ↗')));
-  const ex = (w?.examples || []).filter(Boolean).slice(0, 3);
+  const ex = [...sentences, ...(w?.examples || []).slice(0, 3)].filter(Boolean);
   const box = h('div', { class: 'modal tag-modal look-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Webde bak' },
     h('div', { class: 'tag-head' },
-      h('div', { class: 'grow' }, h('b', { class: 'tag-word' }, '🔎 ', w ? w.en : 'Webde bak'),
+      h('div', { class: 'grow' }, h('b', { class: 'tag-word' }, '🔎 ', w ? w.en : 'Cümleyi webde bak'),
         w ? h('div', { class: 'muted small' }, (w.tr || []).join(', ')) : null),
       h('button', { class: 'btn ghost small', type: 'button', onclick: close }, 'Kapat')),
     w ? h('div', { class: 'look-sec' }, h('div', { class: 'look-label' }, 'Kelime'), links(WORD_SITES, w.en)) : null,
-    ex.length ? h('div', { class: 'look-sec' }, h('div', { class: 'look-label' }, 'Örnek cümleler'),
+    ex.length ? h('div', { class: 'look-sec' }, h('div', { class: 'look-label' }, w ? 'Örnek cümleler' : 'Cümle'),
       ex.map((s) => h('div', { class: 'look-ex' }, h('p', {}, s), links(SENT_SITES, s)))) : null,
     h('div', { class: 'look-sec' }, h('div', { class: 'look-label' }, 'Kendin yaz'), own, ownBtns),
     h('p', { class: 'muted small', style: 'margin:10px 0 0' }, 'Bağlantılar yeni sekmede açılır; oyunun süresi bu pencere açıkken durur.'));
@@ -45,17 +45,25 @@ export function openLookup(w) {
   document.addEventListener('keydown', esc);
 }
 
-// Oyunlarda o anki kelime varken görünen 🔎 düğmesi (misafirler dahil)
+// Kelimesi olmayan oyunlar (Cümle Tamamlama) bakılacak cümleyi bildirir; el ekrandan kalkınca geçersiz
+let sctx = null;
+export function setLookupSentence(text, el) { sctx = text ? { text, el } : null; refresh(); }
+const liveSentence = () => (sctx?.el?.isConnected ? sctx.text : null);
+
+// Oyunlarda o anki kelime (ya da cümle) varken görünen 🔎 düğmesi (misafirler dahil)
 let fab;
 export function lookFab() {
   fab = h('button', {
     type: 'button', class: 'look-fab', hidden: true, 'aria-label': 'Bu kelimeyi webde bak', title: 'Webde bak (sözlük, çeviri)',
-    onclick: () => { const w = currentWord(); if (w) openLookup(w); },
+    onclick: () => {
+      const w = currentWord(), s = liveSentence();
+      if (w) openLookup(w); else if (s) openLookup(null, [s]);
+    },
   }, '🔎');
   setInterval(refresh, 500);
   return fab;
 }
 function refresh() {
   if (!fab) return;
-  fab.hidden = !currentWord() || !!document.querySelector('.modal-bg');
+  fab.hidden = !(currentWord() || liveSentence()) || !!document.querySelector('.modal-bg');
 }
