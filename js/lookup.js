@@ -51,6 +51,12 @@ export function openLookup(w, sentences = []) {
 async function adminTools(w, box, close) {
   const me = await getProfile().catch(() => null);
   if (!me?.isAdmin || !box.isConnected) return;
+  box.insertBefore(h('div', { class: 'look-sec look-admin' }, h('div', { class: 'look-label' }, '🛠️ Yönetici'),
+    h('div', { class: 'look-links' }, ...adminDeleteBtn(w, close))), box.lastChild);
+}
+
+// Silme düğmesi + açıklama (🔎 penceresi ve Önceki soru penceresi kullanır). onDone: silindikten sonra
+export function adminDeleteBtn(w, onDone) {
   const del = h('button', { type: 'button', class: 'btn danger small' }, '🗑 Bu kelimeyi sil');
   const note = h('span', { class: 'muted small' }, 'Kullanıcı istatistikleri de silinir.');
   let armed = false;
@@ -62,13 +68,13 @@ async function adminTools(w, box, close) {
     if (error) { del.disabled = false; return toast(trError(error), 4000); }
     deletedWords.add(w.id);
     const live = currentWord()?.id === w.id;
-    close();
+    onDone?.();
     toast(`🗑 "${w.en}" silindi.`);
     document.querySelectorAll('.feed-card').forEach((c) => c.getAttribute('aria-label') === w.en && c.classList.add('fc-deleted'));
     if (live) skipCurrent();
   });
-  box.insertBefore(h('div', { class: 'look-sec look-admin' }, h('div', { class: 'look-label' }, '🛠️ Yönetici'),
-    h('div', { class: 'look-links' }, del, note)), box.lastChild);
+  if (deletedWords.has(w.id)) { del.disabled = true; del.textContent = '🗑 Silindi'; }
+  return [del, note];
 }
 
 // Kelimesi olmayan oyunlar (Cümle Tamamlama) bakılacak cümleyi bildirir; el ekrandan kalkınca geçersiz
