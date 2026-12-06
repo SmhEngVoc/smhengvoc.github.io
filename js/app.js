@@ -209,11 +209,31 @@ async function menuScreen() {
     } catch { /* özet gösterilemezse menü yine açılır */ }
   })();
 
+  // Veritabanında kaç kelime ve kaç cümle var: ana sayfada büyük punto
+  const dbStat = (ico, label) => {
+    const n = h('b', { class: 'db-num' }, '…');
+    return [h('div', { class: 'db-stat' }, h('span', { class: 'db-ico', 'aria-hidden': 'true' }, ico), n, h('span', { class: 'db-label' }, label)), n];
+  };
+  const [wordStat, wordNum] = dbStat('📚', 'kelime');
+  const [sentStat, sentNum] = dbStat('🧩', 'cümle');
+  const dbBox = h('div', { class: 'db-stats', 'aria-label': 'Veritabanındaki kelime ve cümle sayısı' }, wordStat, sentStat);
+  (async () => {
+    try {
+      const [w, c] = await Promise.all([
+        sb.from('words').select('id', { count: 'exact', head: true }),
+        sb.from('sentences').select('id', { count: 'exact', head: true }),
+      ]);
+      wordNum.textContent = w.error ? '–' : (w.count ?? 0).toLocaleString('tr');
+      sentNum.textContent = c.error ? '–' : (c.count ?? 0).toLocaleString('tr');
+    } catch { wordNum.textContent = sentNum.textContent = '–'; }
+  })();
+
   const name = me.nickname || (me.email ? me.email.split('@')[0] : '');
   mount(
     h('div', { class: 'topbar' }, brand(), h('div', { class: 'who' }, badge, themeBtn, logout)),
     h('h2', { class: 'hello' }, me.isGuest ? 'Hoş geldin!' : `Merhaba ${name}!`),
     h('p', { class: 'muted' }, 'Bugün hangi oyunu oynamak istersin?'),
+    dbBox,
     // Geniş ekranda puan, öğrenilen kelime ve yarım kalanlar yan yana
     h('div', { class: 'home-dash' },
       homePointsBox(me, go),
