@@ -151,29 +151,33 @@ export function makeCards(me, cats) {
 const MODE_KEY = 'mme.feed.mode';
 const MODES = { yeni: '🆕 Yeni kelimeler', eski: '🔁 Eski kelimeler', karisik: '🎲 Karışık' };
 
-// Akış açılınca: yeni / eski / karışık / bir liste
+// Akış açılınca: yeni / eski / karışık / bir liste + isteğe bağlı kategori filtresi
 function chooseMode(me, data) {
   return new Promise((resolve) => {
     document.body.classList.remove('feed-on'); stopSpeaking();
     const never = neverSet(data.lists) || new Set();
-    const ok = (w) => !never.has(w.id);
-    const counts = {
-      yeni: data.words.filter((w) => ok(w) && !data.stats.has(w.id)).length,
-      eski: data.words.filter((w) => ok(w) && data.stats.has(w.id)).length,
-      karisik: data.words.filter(ok).length,
-    };
-    const lists = playableLists(data.lists).map((l) => ({ l, n: [...l.words].filter((id) => !never.has(id)).length })).filter((x) => x.n);
     let last = null;
     try { last = JSON.parse(localStorage.getItem(MODE_KEY) || 'null'); } catch {}
-    const pick = (m) => { try { localStorage.setItem(MODE_KEY, JSON.stringify(m)); } catch {} resolve(m); };
-    const opt = (key, label, n, hint) => h('button', {
-      type: 'button', class: 'feed-mode' + (last?.mode === key ? ' last' : ''), disabled: !n,
-      onclick: () => pick({ mode: key }),
-    }, h('b', {}, label), h('span', { class: 'muted small' }, n ? `${n} kelime` + (hint ? ' · ' + hint : '') : 'Henüz kelime yok'));
-    mount(
-      gameTop('Kelime Akışı'),
-      h('div', { class: 'feed-choose' },
-        h('p', { class: 'muted' }, 'Aşağı kaydırdıkça kelimeler gelir, arada küçük testler çıkar. Testler istatistiğine yansımaz. Hangi kelimeler gelsin?'),
+    // kelimesi olan kategoriler, kelime sayısına göre değil adına göre sıralı
+    const catN = new Map();
+    data.words.forEach((w) => { if (w.category_id != null && !never.has(w.id)) catN.set(w.category_id, (catN.get(w.category_id) || 0) + 1); });
+    const catList = data.cats.filter((c) => catN.has(c.id)).sort((x, y) => x.name.localeCompare(y.name, 'tr', { numeric: true }));
+    const sel = new Set((last?.cats || []).filter((id) => catN.has(id)));
+    const ok = (w) => !never.has(w.id) && (!sel.size || sel.has(w.category_id));
+    const pick = (m) => { m.cats = [...sel]; try { localStorage.setItem(MODE_KEY, JSON.stringify(m)); } catch {} resolve(m); };
+    const box = h('div', { class: 'feed-modes' });
+    const draw = () => {
+      const counts = {
+        yeni: data.words.filter((w) => ok(w) && !data.stats.has(w.id)).length,
+        eski: data.words.filter((w) => ok(w) && data.stats.has(w.id)).length,
+        karisik: data.words.filter(ok).length,
+      };
+      const lists = playableLists(data.lists).map((l) => ({ l, n: data.words.filter((w) => l.words.has(w.id) && ok(w)).length })).filter((x) => x.n);
+      const opt = (key, label, n, hint) => h('button', {
+        type: 'button', class: 'feed-mode' + (last?.mode === key ? ' last' : ''), disabled: !n,
+        onclick: () => pick({ mode: key }),
+      }, h('b', {}, label), h('span', { class: 'muted small' }, n ? `${n} kelime` + (hint ? ' · ' + hint : '') : 'Bu seçimde kelime yok'));
+      box.replaceChildren(...[
         opt('yeni', MODES.yeni, counts.yeni, 'sana hiç sorulmamış'),
         me.isGuest ? null : opt('eski', MODES.eski, counts.eski, 'daha önce sorulmuş'),
         opt('karisik', MODES.karisik, counts.karisik, 'hepsi'),
@@ -183,10 +187,28 @@ function chooseMode(me, data) {
             type: 'button', class: 'feed-mode small' + (last?.list === l.id ? ' last' : ''),
             onclick: () => pick({ mode: 'liste', list: l.id }),
           }, h('b', {}, `${LIST_ICON[l.kind]} ${l.name}`), h('span', { class: 'muted small' }, `${n} kelime`)))) : null,
+      ].filter(Boolean));
+      catBox.replaceChildren(
+        h('button', { type: 'button', class: 'chip-btn' + (sel.size ? '' : ' on'), 'aria-pressed': String(!sel.size), onclick: () => { sel.clear(); draw(); } }, 'Tümü'),
+        ...catList.map((c) => h('button', {
+          type: 'button', class: 'chip-btn' + (sel.has(c.id) ? ' on' : ''), 'aria-pressed': String(sel.has(c.id)),
+          onclick: () => { sel.has(c.id) ? sel.delete(c.id) : sel.add(c.id); draw(); },
+        }, c.name, h('span', { class: 'chip-n' }, String(catN.get(c.id))))));
+      catHint.textContent = sel.size ? `${sel.size} kategori seçili; aşağıdaki sayılar buna göre.` : 'Birden çok kategori seçebilirsin.';
+    };
+    const catBox = h('div', { class: 'chips feed-cats' });
+    const catHint = h('div', { class: 'muted small' });
+    mount(
+      gameTop('Kelime Akışı'),
+      h('div', { class: 'feed-choose' },
+        h('p', { class: 'muted' }, 'Aşağı kaydırdıkça kelimeler gelir, arada küçük testler çıkar. Testler istatistiğine yansımaz. Hangi kelimeler gelsin?'),
+        catList.length > 1 ? h('div', { class: 'feed-catsec' }, h('div', { class: 'feed-catlabel' }, '📂 Kategori'), catBox, catHint) : null,
+        box,
         h('ul', { class: 'fc-help muted small' },
           h('li', {}, '🔊 Kartlar sırayla sesli okunur; üstteki düğmeyle sessize alabilirsin, sessizken karta dokununca okunur.'),
           h('li', {}, '⭐ Favori · 🚫 Bir daha sorma · 🏷️ Listeye ekle (çift dokunma da favoriye ekler)'))),
     );
+    draw();
   });
 }
 
@@ -202,13 +224,15 @@ export async function feedScreen() {
   const often = oftenSet(data.lists) || new Set();
   const mode = await chooseMode(me, data);
   const listWords = mode.mode === 'liste' ? playableLists(data.lists).find((l) => l.id === mode.list)?.words : null;
-  const inMode = (w) => !never.has(w.id) && (
+  const catSel = new Set(mode.cats || []);
+  const inMode = (w) => !never.has(w.id) && (!catSel.size || catSel.has(w.category_id)) && (
     mode.mode === 'yeni' ? !data.stats.has(w.id)
       : mode.mode === 'eski' ? data.stats.has(w.id)
         : mode.mode === 'liste' ? !!listWords?.has(w.id) : true);
   const modeLabel = mode.mode === 'liste'
     ? (() => { const l = playableLists(data.lists).find((x) => x.id === mode.list); return l ? `${LIST_ICON[l.kind]} ${l.name}` : 'Liste'; })()
     : MODES[mode.mode];
+  const modeText = modeLabel + (catSel.size ? ` · ${catSel.size === 1 ? (cats.get([...catSel][0]) || '1 kategori') : catSel.size + ' kategori'}` : '');
 
   // ---------------------------------------------------------------- kelime seçimi
   const seenList = readSeen();
@@ -284,7 +308,7 @@ export async function feedScreen() {
   const root = h('div', { class: 'feed-root' },
     h('header', { class: 'feed-top' },
       h('button', { class: 'btn ghost small', type: 'button', onclick: () => go('menu') }, '← Menü'),
-      h('button', { class: 'btn ghost small feed-modebtn', type: 'button', title: 'Kelime seçimini değiştir', onclick: () => feedScreen() }, modeLabel, ' ▾'),
+      h('button', { class: 'btn ghost small feed-modebtn', type: 'button', title: 'Kelime seçimini değiştir', onclick: () => feedScreen() }, modeText, ' ▾'),
       seenChip,
       timeChip,
       muteBtn(() => autoRead(current))),
@@ -293,7 +317,7 @@ export async function feedScreen() {
     h('section', { class: 'feed-card intro' },
       h('div', { class: 'fc-inner' },
         h('div', { style: 'font-size:56px' }, '📱'),
-        h('h2', {}, modeLabel),
+        h('h2', {}, modeText),
         h('p', {}, 'Aşağı kaydırdıkça kelimeler gelir. Arada küçük testler çıkar; istatistiğine yansımaz.'),
         h('ul', { class: 'fc-help' },
           h('li', {}, '👆👆 Çift dokun: favorilere ekle'),
