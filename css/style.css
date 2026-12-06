@@ -1475,3 +1475,12 @@ body.cw-on .prev-fab, body.ex-on .prev-fab { display: none; }
 .feed-cats { max-height: 132px; overflow-y: auto; }
 .chip-btn .chip-n { margin-left: 6px; font-size: 12px; opacity: .65; font-weight: 600; }
 .feed-modes { display: grid; gap: 10px; }
+
+/* ana sayfa: veritabanı sayıları */
+.db-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0 16px; }
+.db-stat { display: flex; align-items: baseline; gap: 10px; padding: 14px 18px; border-radius: 16px; background: var(--card); border: 1.5px solid var(--line); }
+.db-ico { font-size: 26px; align-self: center; }
+.db-num { font-size: 38px; line-height: 1; font-weight: 800; color: var(--brand); letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+.db-label { font-size: 17px; font-weight: 600; color: var(--muted); }
+@media (max-width: 420px) { .db-num { font-size: 30px; } .db-stat { padding: 12px 14px; gap: 8px; } .db-ico { font-size: 22px; } }
+:root[data-theme="dark"] .db-num { color: var(--brand-2); }
