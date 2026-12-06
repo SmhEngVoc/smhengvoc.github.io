@@ -599,6 +599,8 @@ function excelTab() {
     }, c.label)));
   const tpl = h('button', { class: 'btn secondary small', type: 'button' }, '⬇️ Şablonu indir');
   tpl.addEventListener('click', () => busy(tpl, downloadTemplate));
+  const all = h('button', { class: 'btn secondary small', type: 'button' }, `📥 Tüm ${K.label.toLocaleLowerCase('tr')} (Excel)`);
+  all.addEventListener('click', () => busy(all, () => downloadAll(K).catch((e) => toast(trError(e), 4000))));
 
   const fileInput = h('input', { type: 'file', accept: '.xlsx,.xls,.csv', hidden: true });
   const drop = h('label', { class: 'drop' },
@@ -616,7 +618,8 @@ function excelTab() {
     kindChips,
     h('div', { class: 'card steps' },
       h('div', {}, h('b', {}, '1. '), 'Şablonu indir ve doldur. Birden fazla değeri ', h('code', {}, ';'), ' ile ayır.'),
-      tpl,
+      h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, tpl, all),
+      h('div', { class: 'muted small' }, `"Tüm ${K.label.toLocaleLowerCase('tr')}" veritabanındakilerin hepsini aynı şablon düzeninde indirir; düzenleyip geri yükleyebilirsin.`),
       h('div', { class: 'mt' }, h('b', {}, '2. '), 'Doldurduğun dosyayı yükle. Önce önizleme gösterilir, onaylamadan hiçbir şey kaydedilmez. ' + K.help)),
     drop,
     h('div', { id: 'preview' }),
@@ -638,6 +641,33 @@ async function downloadTemplate() {
     X.utils.book_append_sheet(wb, ws2, 'Geçerli değerler');
   }
   X.writeFile(wb, `${K.file}-sablonu.xlsx`);
+}
+
+// Veritabanındaki tüm kelimeleri / cümleleri yükleme şablonuyla aynı sütunlarda indir
+async function downloadAll(K) {
+  const rows = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb.from(K.table).select('*').order('id').range(from, from + 999);
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length < 1000) break;
+  }
+  const cell = (r, c) => {
+    if (c.key === 'category') return catName(r.category_id);
+    const v = r[c.key];
+    return Array.isArray(v) ? v.join('; ') : (v ?? '');
+  };
+  const X = await loadXlsx();
+  const wb = X.utils.book_new();
+  const head = K.cols.map((c) => c.label + (c.required ? ' *' : ''));
+  const ws = X.utils.aoa_to_sheet([head, ...rows.map((r) => K.cols.map((c) => cell(r, c)))]);
+  ws['!cols'] = K.widths.map((wch) => ({ wch }));
+  ws['!autofilter'] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: K.cols.length - 1 } }) };
+  X.utils.book_append_sheet(wb, ws, K.label);
+  const d = new Date();
+  const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  X.writeFile(wb, `mme-${K.file}-${stamp}.xlsx`);
+  toast(`${rows.length} ${K.label.toLocaleLowerCase('tr')} indirildi.`);
 }
 
 async function readFile(file) {
