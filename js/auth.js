@@ -152,7 +152,7 @@ export function verifyScreen({ info } = {}) {
   let left = 60, timer;
   const tick = () => {
     resend.disabled = left > 0;
-    resend.textContent = left > 0 ? `Yeni kod (${left} sn)` : 'Yeni kod gönder';
+    resend.textContent = left > 0 ? `Yeni kod iste (${left} sn sonra)` : 'Yeni kod gönder';
     if (left-- > 0) timer = setTimeout(tick, 1000);
   };
   tick();
@@ -176,7 +176,7 @@ export function verifyScreen({ info } = {}) {
   mount(
     brand(),
     h('h1', {}, 'E-postanı doğrula'),
-    h('p', { class: 'lead' }, h('b', {}, addr), ' adresine gelen 6 haneli kodu yaz. Mail birkaç dakika sürebilir; gereksiz (spam) klasörüne de bak.'),
+    h('p', { class: 'lead' }, h('b', {}, addr), ' adresine gelen 6 haneli kodu yaz. Mail birkaç dakika sürebilir; gereksiz (spam) klasörüne de bak. Kod 60 dakika geçerlidir; yeni kod istersen eskisi geçersiz olur.'),
     form,
   );
 }
