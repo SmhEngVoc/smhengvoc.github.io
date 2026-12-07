@@ -3,6 +3,7 @@ import { h, mount, message, toast, busy } from './ui.js';
 import { go } from './app.js';
 import { sb, getProfile, trError } from './sb.js';
 import { gameTop, chips, fetchAll, setReview, clearReview } from './game.js';
+import { loadLists, neverSet } from './lists.js';
 
 const DAY = 86400000;
 export const LEARN_MIN = 3; // en az 3 kez sorulan kelime → öğrenildi
@@ -145,7 +146,7 @@ export async function progressScreen() {
   clearReview();
   mount(h('div', { class: 'splash' }, h('div', { class: 'logo-mark' }, 'M')));
   let d;
-  try { d = await loadData(); }
+  try { d = await loadData(); d.known = await loadLists(me, true).then((st) => neverSet(st)?.size || 0).catch(() => 0); }
   catch (e) { return mount(gameTop('İlerlemem'), message('error', trError(e))); }
 
   const statsBox = h('div');
@@ -202,6 +203,9 @@ export async function progressScreen() {
       h('b', { class: 'learn-pct' }, pctText(C.learned, C.total))),
     meter(C.learned, C.total),
     h('p', { class: 'muted small' }, `En az ${LEARN_MIN} kez sorulan kelimeler öğrenilmiş sayılır.`),
+    d.known ? h('div', { class: 'learn-known' },
+      h('span', {}, '🚫 ', h('b', {}, d.known), ' kelimeyi zaten biliyorsun'),
+      h('span', { class: 'muted small' }, '"Bir daha sorma" dediğin kelimeler ayrı tutulur; öğrenilenlere ve puana eklenmez.')) : null,
     h('details', { class: 'cat-details' },
       h('summary', {}, `Kategorilere göre gör (${C.list.length} kategori)`),
       h('div', { class: 'cat-table', role: 'table', 'aria-label': 'Kategorilere göre öğrenilen kelimeler' },
