@@ -61,6 +61,7 @@ const PRIVATE = {
   karisik: async (p) => (await import('./games/karisik.js')).karisikScreen(p),
   bulmaca: async (p) => (await import('./games/bulmaca.js')).bulmacaScreen(p),
   oda: async () => (await import('./room.js')).odaScreen(),
+  'nasil-oynanir': async () => (await import('./howto.js')).howtoScreen(),
 };
 let params = {};
 
@@ -232,7 +233,9 @@ async function menuScreen() {
   mount(
     h('div', { class: 'topbar' }, brand(), h('div', { class: 'who' }, badge, themeBtn, logout)),
     h('h2', { class: 'hello' }, me.isGuest ? 'Hoş geldin!' : `Merhaba ${name}!`),
-    h('p', { class: 'muted' }, 'Bugün hangi oyunu oynamak istersin?'),
+    h('div', { class: 'hello-row' },
+      h('p', { class: 'muted' }, 'Bugün hangi oyunu oynamak istersin?'),
+      h('button', { class: 'btn small secondary howto-btn', type: 'button', onclick: () => go('nasil-oynanir') }, '❓ Nasıl oynanır?')),
     dbBox,
     // Geniş ekranda puan, öğrenilen kelime ve yarım kalanlar yan yana
     h('div', { class: 'home-dash' },
