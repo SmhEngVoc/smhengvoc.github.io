@@ -1520,3 +1520,12 @@ body.cw-on .prev-fab, body.ex-on .prev-fab { display: none; }
 .hint-btn { font-size: 14px; }
 .hint-text { display: flex; align-items: center; gap: 6px; max-width: 100%; padding: 8px 12px; border-radius: 12px; background: #fff7e0; color: var(--ink); font-size: 15px; font-style: italic; line-height: 1.45; text-align: left; }
 :root[data-theme="dark"] .hint-text { background: #3a3220; }
+
+/* 🔍 Kelime ara */
+.hello-btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.ws-bar input { font-size: 16px; }
+.ws-info { margin: 4px 0; }
+.ws-row { display: flex; align-items: center; gap: 6px; }
+.ws-row .wrow { flex: 1; min-width: 0; }
+.ws-modal { max-height: 85vh; overflow: auto; }
+.ws-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
