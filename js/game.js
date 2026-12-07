@@ -532,6 +532,8 @@ export function questionView({ title, progress, q, onAnswer, onNext, onSkip, onQ
     h('div', { class: 'q-label' }, promptLabel),
     h('div', { class: 'q-prompt' + (q.type === 'desc_en' ? ' long' : '') }, q.promptNode || q.prompt, speakBtn(q.speakText ?? q.prompt, q.promptLang, 'big')));
   const optsBox = h('div', { class: 'options' }, buttons);
+  const hint = hintBox(q);
+  if (hint) qCard.append(hint);
 
   mount(
     h('div', { class: 'game-top' },
@@ -550,6 +552,34 @@ export function questionView({ title, progress, q, onAnswer, onNext, onSkip, onQ
     onSent: () => { if (answered) return; answered = true; clearInterval(tick); stopSpeaking(); (onSkip || onNext)?.(); },
   });
   if (speechSettings.auto) speak(q.speakText ?? q.prompt, q.promptLang);
+}
+
+// 💡 İpucu: kelimenin örnek cümlesini gösterir. Cevap İngilizce kelimenin kendisiyse cümlede gizlenir.
+function maskWord(text, en) {
+  const parts = String(en || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return text;
+  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // son kelimeye ek alabilir (abandon → abandoned, hardship → hardships)
+  const body = parts.map((x, i) => esc(x.replace(/e$/i, '')) + (i === parts.length - 1 ? '\\p{L}*' : '\\p{L}{0,3}')).join('\\s+');
+  return text.replace(new RegExp(`(?<![\\p{L}])${body}(?![\\p{L}])`, 'giu'), '_____');
+}
+function hintBox(q) {
+  const ex = (q.word?.examples || []).filter((x) => x && x.trim());
+  if (!ex.length || q.type === 'cumle') return null;
+  const hide = q.correct && key(q.correct) === key(q.word.en);
+  const list = shuffle(ex).map((x) => (hide ? maskWord(x, q.word.en) : x));
+  let i = 0;
+  const out = h('div', { class: 'hint-text', 'aria-live': 'polite', hidden: true });
+  const btn = h('button', { class: 'btn ghost small hint-btn', type: 'button' }, '💡 İpucu');
+  btn.addEventListener('click', () => {
+    out.hidden = false;
+    const t = list[i % list.length];
+    out.replaceChildren(...[h('span', {}, t), !hide && speakBtn(t, 'en')].filter(Boolean));
+    i++;
+    if (list.length > 1) btn.textContent = '💡 Başka örnek';
+    if (list.length === 1) btn.disabled = true;
+  });
+  return h('div', { class: 'hint' }, btn, out);
 }
 
 export function confirmQuit(text = 'Oyundan çıkmak istiyor musun? Oyunun kaydedildi; menüdeki "Yarım kalanlar" bölümünden devam edebilirsin.', okLabel = 'Çık') {
