@@ -1,5 +1,5 @@
 // Denemeler: liste, çözme ekranı (PDF + cevap kâğıdı), sonuç ve istatistikler
-import { h, mount, message, toast, busy } from './ui.js';
+import { h, mount, message, toast, busy, planMark } from './ui.js';
 import { go } from './app.js';
 import { sb, getProfile, trError } from './sb.js';
 import { gameTop, confirmQuit } from './game.js';
@@ -377,6 +377,7 @@ function runExam(me, ex, at, bytes, opts = {}) {
       const r = await rpc('exam_finish', { p_attempt: at.id, p_answers: answers.join(''), p_elapsed: Math.round(elapsed), p_overtime: Math.round(overtime) });
       document.body.classList.remove('ex-on');
       try { localStorage.removeItem(PKEY(ex.id)); } catch {}
+      planMark('deneme');
       resultView(r, { bytes, strokes, fresh: true });
     } catch (e) { over = false; toast(errText(e), 5000); }
   };
