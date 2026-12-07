@@ -74,3 +74,14 @@ export async function busy(button, fn) {
 export function setMsg(slot, type, text) {
   slot.replaceChildren(text ? message(type, text) : '');
 }
+
+// "Benim için Planla": bugün yapılan işleri bu cihazda işaretler (gün: Türkiye saati)
+export const trDay = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(d);
+const MARK_KEY = 'mme.plan.mark';
+export function planMarks() {
+  try { const m = JSON.parse(localStorage.getItem(MARK_KEY) || 'null'); return new Set(m?.d === trDay() ? m.k : []); }
+  catch { return new Set(); }
+}
+export function planMark(key) {
+  try { const s = planMarks(); s.add(key); localStorage.setItem(MARK_KEY, JSON.stringify({ d: trDay(), k: [...s] })); } catch {}
+}
