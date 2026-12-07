@@ -1,6 +1,6 @@
 // Birlikte Oyna: oda kur, kodla katıl, aynı soruları aynı anda cevapla.
 // Süre ve puan sunucuda tutulur (sql/005_odalar.sql). Soruları oda sahibi hazırlar.
-import { h, mount, toast, busy, message } from './ui.js';
+import { h, mount, toast, busy, message, planMark } from './ui.js';
 import { go } from './app.js';
 import { sb, getProfile, trError } from './sb.js';
 import { speak, speakBtn, stopSpeaking } from './speech.js';
@@ -426,6 +426,7 @@ function run(code, me, first) {
 const rewards = new Map();
 function rewardBox(code) {
   const box = h('div', { class: 'pts-earned' });
+  planMark('oda');
   if (!rewards.has(code)) rewards.set(code, sb.rpc('room_claim_reward', { p_code: code }).then(({ data, error }) => (error ? null : data)));
   rewards.get(code).then((r) => {
     if (r?.points) box.replaceChildren(h('span', { class: 'pts-chip' }, `+${r.points} ⭐`), h('span', { class: 'muted small' }, ` ${r.rank}. olduğun için genel puanına eklendi`));
