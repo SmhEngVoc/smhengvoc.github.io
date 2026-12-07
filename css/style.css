@@ -1529,3 +1529,54 @@ body.cw-on .prev-fab, body.ex-on .prev-fab { display: none; }
 .ws-row .wrow { flex: 1; min-width: 0; }
 .ws-modal { max-height: 85vh; overflow: auto; }
 .ws-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+
+/* "Bir daha sorma": zaten bildiklerin */
+.learn-known { display: grid; gap: 2px; margin-top: 8px; padding: 8px 12px; border-radius: 12px; background: #f3f2ee; }
+:root[data-theme="dark"] .learn-known { background: #26284a; }
+
+/* 📋 Benim için Planla */
+.plan-home { margin: 0 0 14px; }
+.plan-home:empty { display: none; }
+.plan-cta { display: flex; gap: 14px; align-items: center; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.plan-cta > span:last-child { display: grid; gap: 2px; }
+.plan-cta-ico { font-size: 30px; }
+.plan-cta:hover { border-color: var(--brand-2); }
+.plan-card { display: grid; gap: 10px; }
+.plan-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.plan-prog { font-weight: 700; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.plan-prog.ok { color: #1f8a5b; }
+.plan-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.plan-item { display: flex; align-items: center; gap: 10px; }
+.plan-item.done .plan-text > span:first-child { color: var(--muted); text-decoration: line-through; }
+.plan-text { display: grid; gap: 2px; flex: 1; min-width: 0; line-height: 1.35; }
+.plan-tick { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line); background: transparent; color: #fff; font-weight: 800; display: grid; place-items: center; padding: 0; }
+.plan-tick.on { background: #1f8a5b; border-color: #1f8a5b; }
+.plan-tick.manual { cursor: pointer; border-style: dashed; }
+.plan-tick.manual.on { border-style: solid; }
+.plan-tick:disabled { opacity: 1; cursor: default; }
+.plan-foot { display: flex; justify-content: flex-end; }
+.plan-sum { display: grid; gap: 8px; }
+.plan-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.plan-stat { display: grid; gap: 2px; text-align: center; padding: 8px 4px; border-radius: 12px; background: #f6f5f1; }
+.plan-stat b { font-size: 20px; color: var(--brand); }
+:root[data-theme="dark"] .plan-stat { background: #1f2142; }
+:root[data-theme="dark"] .plan-stat b { color: var(--brand-2); }
+.plan-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.plan-wd { display: grid; justify-items: center; gap: 2px; padding: 8px 2px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); }
+.plan-wd b { font-size: 18px; }
+.plan-wd.today { border-color: var(--brand-2); }
+.plan-wd.ok b { color: #1f8a5b; }
+.plan-wd.miss b { color: #c0392b; }
+.plan-wd.part b { color: #d68a00; }
+.plan-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.plan-grp { display: grid; gap: 4px; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); }
+.plan-grp.done { opacity: .7; }
+.plan-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.plan-preview { display: grid; gap: 8px; margin: 12px 0; }
+.plan-preview p { margin: 0; }
+.danger-text { color: #c0392b; }
+@media (max-width: 520px) {
+  .plan-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .plan-item { flex-wrap: wrap; }
+  .plan-item > .btn { margin-left: 38px; }
+}
