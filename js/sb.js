@@ -45,7 +45,7 @@ export function trError(err) {
   if (m.includes('same as the old password') || m.includes('should be different'))
     return 'Yeni şifre eskisinden farklı olmalı.';
   if (m.includes('token has expired') || m.includes('otp') || m.includes('invalid token'))
-    return 'Kod hatalı ya da süresi dolmuş. Yeni kod isteyebilirsin.';
+    return 'Kod hatalı ya da süresi dolmuş. En son gelen maildeki kodu yazdığından emin ol (kodlar 60 dakika geçerli); gerekirse yeni kod iste.';
   if (m.includes('unable to validate email') || m.includes('invalid format') || m.includes('email address') && m.includes('invalid'))
     return 'Geçerli bir e-posta adresi yaz.';
   if (m.includes('rate limit') || m.includes('too many'))
