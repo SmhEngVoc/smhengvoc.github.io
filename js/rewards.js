@@ -34,7 +34,7 @@ async function share(c) {
 }
 
 const MILESTONES = [[10, 20, '🌱'], [50, 50, '🥉'], [100, 100, '🥈'], [250, 200, '🥇'], [500, 400, '🏆'], [1000, 800, '👑'], [2000, 1000, '💎']];
-const REASON = { game: '🎮', daily: '☀️', time: '⏱️', milestone: '🏅', room: '👥', challenge: '🏁', exam: '📄' };
+const REASON = { game: '🎮', daily: '☀️', time: '⏱️', milestone: '🏅', room: '👥', challenge: '🏁', exam: '📄', plan: '📋' };
 
 // ================================================================ Puanlarım
 export async function pointsScreen() {
@@ -85,7 +85,7 @@ export async function pointsScreen() {
     log.length ? h('div', { class: 'card pts-log' }, log.slice(0, 100).map((x) => h('div', { class: 'pts-log-row' },
       h('span', { class: 'pts-log-ico', 'aria-hidden': 'true' }, REASON[x.reason] || '⭐'),
       h('div', { class: 'grow' },
-        h('div', {}, { game: 'Oyun', daily: 'Günlük giriş', time: 'Süre hedefi', milestone: 'Kilometre taşı', room: 'Birlikte Oyna', challenge: 'Meydan okuma', exam: 'Deneme' }[x.reason] || x.reason,
+        h('div', {}, { game: 'Oyun', daily: 'Günlük giriş', time: 'Süre hedefi', milestone: 'Kilometre taşı', room: 'Birlikte Oyna', challenge: 'Meydan okuma', exam: 'Deneme', plan: 'Plan' }[x.reason] || x.reason,
           x.note ? h('span', { class: 'muted' }, ' · ' + x.note) : null),
         h('div', { class: 'muted small' }, dateText(x.created_at))),
       h('b', { class: 'ok-text' }, `+${fmt(x.points)}`))))
