@@ -3,7 +3,7 @@ import { sb, authState, onAuth, getProfile } from './sb.js';
 import { h, mount, brand, toast } from './ui.js';
 import { loginScreen, signupScreen, verifyScreen, forgotScreen, newPasswordScreen } from './auth.js';
 import { feedbackFab, showFab, setFeedbackContext } from './feedback.js';
-import { tagFab, setTagMember } from './lists.js';
+import { tagFab, setTagMember, loadLists, neverSet } from './lists.js';
 import { lookFab } from './lookup.js';
 import { prevFab, resetPrev } from './prevq.js';
 import { listSaves, deleteSave, ago } from './saves.js';
@@ -63,6 +63,7 @@ const PRIVATE = {
   oda: async () => (await import('./room.js')).odaScreen(),
   'nasil-oynanir': async () => (await import('./howto.js')).howtoScreen(),
   'kelime-ara': async () => (await import('./wordsearch.js')).wordSearchScreen(),
+  plan: async () => (await import('./plan.js')).planScreen(),
 };
 let params = {};
 
@@ -199,6 +200,7 @@ async function menuScreen() {
         sb.from('words').select('id', { count: 'exact', head: true }),
         sb.from('user_word_stats').select('word_id', { count: 'exact', head: true }).gt('asked', 2),
       ]);
+      const known = await loadLists(me).then((st) => neverSet(st)?.size || 0).catch(() => 0);
       if (w.error || l.error || !w.count) return;
       const v = (l.count / w.count) * 100;
       const pct = v > 0 && v < 10 ? v.toLocaleString('tr', { maximumFractionDigits: 1 }) : Math.round(v);
@@ -206,7 +208,7 @@ async function menuScreen() {
         h('button', { class: 'learn-mini-btn', type: 'button', onclick: () => go('ilerleme'), 'aria-label': 'İlerlemem sayfasını aç' },
           h('span', { class: 'learn-mini-ico', 'aria-hidden': 'true' }, '📚'),
           h('span', {}, h('b', {}, l.count), ' kelime öğrendin'),
-          h('span', { class: 'learn-mini-pct' }, `tüm kelimelerin %${pct} kadarı`),
+          h('span', { class: 'learn-mini-pct' }, `tüm kelimelerin %${pct} kadarı` + (known ? ` · 🚫 ${known} kelimeyi zaten biliyorsun` : '')),
           h('span', { class: 'learn-mini-bar', 'aria-hidden': 'true' }, h('i', { style: `width:${Math.min(100, v)}%` }))));
     } catch { /* özet gösterilemezse menü yine açılır */ }
   })();
@@ -230,6 +232,10 @@ async function menuScreen() {
     } catch { wordNum.textContent = sentNum.textContent = '–'; }
   })();
 
+  // 📋 Benim için Planla: üyelerde bugünkü plan ya da plan kurma kartı (modül sonradan yüklenir)
+  const planBox = h('div');
+  if (!me.isGuest) import('./plan.js').then((m) => planBox.replaceChildren(m.planHomeCard(me))).catch(() => {});
+
   const name = me.nickname || (me.email ? me.email.split('@')[0] : '');
   mount(
     h('div', { class: 'topbar' }, brand(), h('div', { class: 'who' }, badge, themeBtn, logout)),
@@ -240,6 +246,7 @@ async function menuScreen() {
         h('button', { class: 'btn small secondary howto-btn', type: 'button', onclick: () => go('kelime-ara') }, '🔍 Kelime ara'),
         h('button', { class: 'btn small secondary howto-btn', type: 'button', onclick: () => go('nasil-oynanir') }, '❓ Nasıl oynanır?'))),
     dbBox,
+    planBox,
     // Geniş ekranda puan, öğrenilen kelime ve yarım kalanlar yan yana
     h('div', { class: 'home-dash' },
       homePointsBox(me, go),
