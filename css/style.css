@@ -1490,3 +1490,33 @@ body.cw-on .prev-fab, body.ex-on .prev-fab { display: none; }
   .db-label { font-size: 13px; line-height: 1.1; }
 }
 :root[data-theme="dark"] .db-num { color: var(--brand-2); }
+
+/* ana sayfa: Nasıl oynanır düğmesi */
+.hello-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+.hello-row .muted { margin: 0; }
+.howto-btn { white-space: nowrap; }
+
+/* Nasıl oynanır sayfası */
+.howto { display: grid; gap: 12px; padding-bottom: 24px; }
+.howto-intro p { margin: 0; line-height: 1.55; }
+.howto-h { margin: 14px 0 0; font-size: 18px; }
+.howto-steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.howto-step { display: flex; gap: 14px; align-items: flex-start; }
+.howto-n { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #fff; background: var(--brand-2); }
+.howto-body { min-width: 0; }
+.howto-body p { margin: 4px 0 8px; color: var(--ink-soft); line-height: 1.5; }
+.howto-games { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.howto-game { display: flex; gap: 12px; align-items: flex-start; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.howto-game:hover { border-color: var(--brand-2); }
+.howto-ico { font-size: 26px; flex: none; }
+.howto-gtext { display: grid; gap: 4px; min-width: 0; }
+.howto-gtext > span { color: var(--ink-soft); font-size: 14px; line-height: 1.45; }
+.howto-member { margin-left: 6px; font-size: 11px; vertical-align: middle; }
+.howto-tools { margin: 0; padding-left: 34px; display: grid; gap: 6px; line-height: 1.5; }
+.howto-end { text-align: center; margin-top: 8px; }
+
+/* 💡 İpucu: örnek cümle */
+.hint { margin-top: 12px; display: grid; justify-items: center; gap: 8px; }
+.hint-btn { font-size: 14px; }
+.hint-text { display: flex; align-items: center; gap: 6px; max-width: 100%; padding: 8px 12px; border-radius: 12px; background: #fff7e0; color: var(--ink); font-size: 15px; font-style: italic; line-height: 1.45; text-align: left; }
+:root[data-theme="dark"] .hint-text { background: #3a3220; }
