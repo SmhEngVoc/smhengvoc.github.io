@@ -1,7 +1,7 @@
 // Oyunların ortak altyapısı: kelime havuzu, soru/şık üretimi, ayar ekranı, soru ekranı, sonuç ekranı
 import { sb, trError } from './sb.js';
 import { gamePointsBox } from './points.js';
-import { h, mount, toast, busy, message } from './ui.js';
+import { h, mount, toast, busy, message, planMark } from './ui.js';
 import { go } from './app.js';
 import { setFeedbackContext, gameNow, deletedWords } from './feedback.js';
 import { pushPrev, resetPrev } from './prevq.js';
@@ -373,6 +373,17 @@ export async function setupScreen(game, me) {
   let picked = null;
   try { picked = Number(sessionStorage.getItem(PICK_KEY)) || null; sessionStorage.removeItem(PICK_KEY); } catch {}
   if (picked) cfg.list = picked;
+  // "Benim için Planla"dan açıldıysa grup ve yeni/eski seçimi hazır gelir
+  let preset = null;
+  try { preset = JSON.parse(sessionStorage.getItem('mme.plan.preset') || 'null'); sessionStorage.removeItem('mme.plan.preset'); } catch {}
+  if (preset?.game === game.id && !picked) {
+    cfg.list = null;
+    if (game.fields.includes('cats')) cfg.cats = (preset.cats || []).filter((id) => data.cats.some((c) => c.id === id));
+    if (game.fields.includes('levels')) cfg.levels = [];
+    if (game.fields.includes('age') && !me.isGuest && preset.age) cfg.age = preset.age;
+    if (preset.count && game.fields.includes('count')) cfg.count = preset.count;
+    if (game.fields.includes('cards') && preset.age === 'eski') cfg.cards = false;
+  }
   const nv = neverSet(data.lists);
   const usable = (l) => [...l.words].filter((id) => !nv?.has(id)).length;
   if (cfg.list && !playableLists(data.lists).some((l) => l.id === cfg.list && usable(l))) cfg.list = null;
@@ -598,6 +609,9 @@ export function confirmQuit(text = 'Oyundan çıkmak istiyor musun? Oyunun kayde
 // ---------------------------------------------------------------- sonuç ekranı
 export function resultView({ title, stats, wrongItems = [], wrongTitle = 'Yanlış bildiklerin', extra, actions, award }) {
   resetPrev();
+  // Plan tikleri için: bugün bu oyun bitirildi (Günün Tekrarı ise o da)
+  if (award?.game) planMark(award.game);
+  if (readReview()) planMark('tekrar');
   mount(
     gameTop(title),
     h('div', { class: 'result card' },
