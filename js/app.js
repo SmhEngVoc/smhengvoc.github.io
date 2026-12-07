@@ -62,6 +62,7 @@ const PRIVATE = {
   bulmaca: async (p) => (await import('./games/bulmaca.js')).bulmacaScreen(p),
   oda: async () => (await import('./room.js')).odaScreen(),
   'nasil-oynanir': async () => (await import('./howto.js')).howtoScreen(),
+  'kelime-ara': async () => (await import('./wordsearch.js')).wordSearchScreen(),
 };
 let params = {};
 
@@ -235,7 +236,9 @@ async function menuScreen() {
     h('h2', { class: 'hello' }, me.isGuest ? 'Hoş geldin!' : `Merhaba ${name}!`),
     h('div', { class: 'hello-row' },
       h('p', { class: 'muted' }, 'Bugün hangi oyunu oynamak istersin?'),
-      h('button', { class: 'btn small secondary howto-btn', type: 'button', onclick: () => go('nasil-oynanir') }, '❓ Nasıl oynanır?')),
+      h('div', { class: 'hello-btns' },
+        h('button', { class: 'btn small secondary howto-btn', type: 'button', onclick: () => go('kelime-ara') }, '🔍 Kelime ara'),
+        h('button', { class: 'btn small secondary howto-btn', type: 'button', onclick: () => go('nasil-oynanir') }, '❓ Nasıl oynanır?'))),
     dbBox,
     // Geniş ekranda puan, öğrenilen kelime ve yarım kalanlar yan yana
     h('div', { class: 'home-dash' },
