@@ -116,35 +116,96 @@ async function isDisabled(session) {
 }
 
 // ---------------------------------------------------------------- Nefes Al (mola oyunu)
-// Oyun nefes/ klasöründe ayrı sayfadır; kullanılan süreyi 'nefes.gun' anahtarına yazar. Günde en fazla 20 dakika.
-const NEFES_MAX = 20 * 60;
-function nefesLeft() {
-  try {
-    const v = JSON.parse(localStorage.getItem('nefes.gun'));
-    return v?.d === trDay() ? Math.max(0, NEFES_MAX - (Number(v.s) || 0)) : NEFES_MAX;
-  } catch { return NEFES_MAX; }
+// Oyun nefes/ klasöründe ayrı sayfadır ve süreyi 'nefes.gun' anahtarına yazar.
+// Kural: bir seferde en fazla 5 dakika, günde toplam 20 dakika, iki oyun arasında en az 30 dakika.
+// Aynı kurallar nefes/index.html içinde de var; değişirse ikisini birlikte değiştir.
+const NEFES_GUN = 20 * 60, NEFES_TUR = 5 * 60, NEFES_ARA = 30 * 60 * 1000;
+function nefesState() {
+  let v = {};
+  try { v = JSON.parse(localStorage.getItem('nefes.gun')) || {}; } catch { /* kayıt yoksa hak tam */ }
+  const now = Date.now(), t = Number(v.t) || 0;
+  const same = t <= now + 60000 && now - t < NEFES_ARA; // yarım saat geçmediyse aynı oyun sayılır
+  const day = Math.max(0, NEFES_GUN - (v.d === trDay() ? Number(v.s) || 0 : 0));
+  const left = Math.min(day, Math.max(0, NEFES_TUR - (same ? Number(v.o) || 0 : 0)));
+  return { day, left, at: t + NEFES_ARA };
+}
+const nefesSaat = (ms) => new Date(ms).toLocaleTimeString('tr', { hour: '2-digit', minute: '2-digit' });
+function nefesText() {
+  const n = nefesState(), dk = (s) => Math.ceil(s / 60);
+  if (n.day <= 0) return 'Bugünkü 20 dakikan doldu. Yarın yine bekleriz!';
+  if (n.left <= 0) return `Sonraki oyun saat ${nefesSaat(n.at)} gibi açılır. Bugün ${dk(n.day)} dakikan daha var.`;
+  return `Kısa bir mola ver: çizgi çek, kaçan cismi yakala. ${dk(n.left)} dakikalık oyunun hazır, bugün toplam ${dk(n.day)} dakikan var.`;
 }
 function nefesButton() {
   const desc = h('p');
   const draw = () => {
-    const left = nefesLeft();
-    desc.textContent = left <= 0 ? 'Bugünkü 20 dakikan doldu. Yarın yine bekleriz!'
-      : `Kısa bir mola ver: çizgi çek, kaçan cismi yakala. Bugün ${Math.ceil(left / 60)} dakikan var.`;
-    btn.classList.toggle('locked', left <= 0);
+    desc.textContent = nefesText();
+    btn.classList.toggle('locked', nefesState().left <= 0);
   };
   const btn = h('button', {
     class: 'game wide', id: 'nefes-al', type: 'button',
+    style: 'display:flex;align-items:center;gap:14px;width:100%;margin:14px 0',
     onclick: () => {
-      if (nefesLeft() > 0) { location.href = 'nefes/'; return; }
-      draw(); toast('Bugünkü 20 dakikalık molan doldu. Yarın yine gel!');
+      if (nefesState().left > 0) { location.href = 'nefes/'; return; }
+      draw(); toast(nefesText(), 4500);
     },
-  }, h('div', { class: 'ico', 'aria-hidden': 'true' }, '🍃'), h('h3', {}, 'Nefes Al'), desc);
+  }, h('div', { class: 'ico', 'aria-hidden': 'true', style: 'flex:none;margin:0' }, '🍃'),
+    h('div', {}, h('h3', {}, 'Nefes Al'), desc));
   btn.addEventListener('nefes', draw);
   draw();
   return btn;
 }
-// Tarayıcının geri tuşuyla dönülünce kalan süre yenilensin
-window.addEventListener('pageshow', () => document.getElementById('nefes-al')?.dispatchEvent(new Event('nefes')));
+// Geri tuşuyla dönülünce ve bekleme süresi dolunca yazı yenilensin
+const nefesRefresh = () => document.getElementById('nefes-al')?.dispatchEvent(new Event('nefes'));
+window.addEventListener('pageshow', nefesRefresh);
+setInterval(nefesRefresh, 15000);
+
+// Ödül molası: uygulamada geçen her 30 aktif dakikada bir 5 dakikalık oyun önerilir.
+// Aktif süre: sayfa açık ve son 3 dakika içinde dokunma, tuş ya da kaydırma varsa sayılır.
+const ODUL_S = 30 * 60, ODUL_KEY = 'mme.aktif';
+const ODUL_EKRAN = ['menu', 'akis', 'ilerleme', 'puanlar', 'listelerim', 'plan', 'kelime-ara', 'nasil-oynanir'];
+let lastTouch = Date.now(), lastTick = Date.now();
+for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchmove', 'scroll']) {
+  window.addEventListener(ev, () => { lastTouch = Date.now(); }, { passive: true, capture: true });
+}
+function activeToday() {
+  try {
+    const v = JSON.parse(localStorage.getItem(ODUL_KEY));
+    if (v?.d === trDay()) return { d: v.d, s: Number(v.s) || 0, n: Number(v.n) || 0 };
+  } catch { /* kayıt yoksa sıfırdan başla */ }
+  return { d: trDay(), s: 0, n: 0 };
+}
+const saveActive = (v) => { try { localStorage.setItem(ODUL_KEY, JSON.stringify(v)); } catch { /* kaydedilemezse geç */ } };
+setInterval(() => {
+  const now = Date.now(), dt = Math.min(20, (now - lastTick) / 1000);
+  lastTick = now;
+  if (document.visibilityState !== 'visible' || now - lastTouch > 180000) return;
+  if (!PRIVATE[screenName()]) return; // giriş ve kayıt ekranları sayılmaz
+  const v = activeToday();
+  v.s += dt;
+  saveActive(v);
+  offerBreak();
+}, 10000);
+const screenName = () => (location.hash.match(/^#\/([\w-]+)/) || [])[1] || 'menu';
+// Soru çözerken, odada ya da denemede araya girmez; oyuncu menüye dönünce gösterir
+function offerBreak() {
+  const v = activeToday(), step = Math.floor(v.s / ODUL_S);
+  if (step <= v.n || !ODUL_EKRAN.includes(screenName())) return;
+  if (nefesState().left < 60 || !document.querySelector('#app .topbar, #app button') || document.querySelector('.modal-bg')) return;
+  v.n = step;
+  saveActive(v);
+  const close = () => bg.remove();
+  const bg = h('div', { class: 'modal-bg', id: 'odul-molasi', onclick: (e) => e.target === bg && close() },
+    h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'odul-h' },
+      h('h3', { id: 'odul-h' }, '🍃 Ödülünü hak ettin!'),
+      h('p', {}, `Bugün ${step * 30} dakikadır çalışıyorsun. ${Math.ceil(nefesState().left / 60)} dakika oyun oynayıp nefes almaya ne dersin?`),
+      h('div', { class: 'modal-actions' },
+        h('button', { class: 'btn secondary small', type: 'button', onclick: close }, 'Şimdi değil'),
+        h('button', { class: 'btn small', type: 'button', onclick: () => { close(); location.href = 'nefes/'; } }, 'Oyna'))));
+  document.body.append(bg);
+  bg.querySelector('.modal-actions .btn:last-child').focus();
+}
+window.addEventListener('hashchange', () => setTimeout(offerBreak, 900));
 
 // ---------------------------------------------------------------- ana menü
 async function menuScreen() {
@@ -276,6 +337,7 @@ async function menuScreen() {
       h('div', { class: 'hello-btns' },
         h('button', { class: 'btn small secondary howto-btn', type: 'button', onclick: () => go('kelime-ara') }, '🔍 Kelime ara'),
         h('button', { class: 'btn small secondary howto-btn', type: 'button', onclick: () => go('nasil-oynanir') }, '❓ Nasıl oynanır?'))),
+    nefesButton(),
     dbBox,
     planBox,
     // Geniş ekranda puan, öğrenilen kelime ve yarım kalanlar yan yana
@@ -285,7 +347,7 @@ async function menuScreen() {
     me.isGuest && h('div', { class: 'guest-banner' },
       h('span', {}, 'Misafir olarak oynuyorsun. Üye olursan ilerlemen kaydedilir.'),
       h('button', { class: 'btn small', type: 'button', onclick: () => go('kayit') }, 'Üye ol')),
-    h('div', { class: 'games' }, games, nefesButton()),
+    h('div', { class: 'games' }, games),
     h('div', { class: 'menu-actions' },
       !me.isGuest && h('button', { class: 'btn secondary', type: 'button', onclick: () => go('ilerleme') }, '📈 İlerlemem'),
       !me.isGuest && h('button', { class: 'btn secondary', type: 'button', onclick: () => go('listelerim') }, '🏷️ Listelerim'),

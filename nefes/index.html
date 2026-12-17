@@ -24,7 +24,7 @@ h1{font-size:clamp(22px,5vw,34px);font-weight:900;line-height:1.05;margin:0;flex
 #track{flex:1;height:16px;border:3px solid var(--ink);border-radius:9px;background:#fff;overflow:hidden}
 #fill{height:100%;width:0;background:var(--petrol);transition:width .3s}
 </style>
-<header><button id="don" aria-label="Mind My English’e dön">← <span>Mind My English</span><i>Dön</i></button><h1>Nefes Al</h1><span id="sure" role="timer" title="Bugün kalan oyun süren">20:00</span><button id="snd" aria-pressed="true">Ses açık</button><button id="pau">Duraklat</button></header>
+<header><button id="don" aria-label="Mind My English’e dön">← <span>Mind My English</span><i>Dön</i></button><h1>Nefes Al</h1><span id="sure" role="timer" title="Bu oyunda kalan süren">5:00</span><button id="snd" aria-pressed="true">Ses açık</button><button id="pau">Duraklat</button></header>
 <div id="bar"><span id="lv">Level 1</span><div id="track"><div id="fill"></div></div><span id="pc">%0 tarandı</span><span id="left"></span></div>
 <style>
 main{flex:1;min-height:0;position:relative;display:grid;place-items:center}
@@ -39,15 +39,20 @@ h2{font-size:30px;font-weight:900;line-height:1.05;margin:0 0 10px}
 #foot{margin:0 auto;padding:8px 16px 14px;font-size:14px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center}
 </style>
 <main id="stage"><canvas id="c" role="img" aria-label="Oyun alanı"></canvas>
-<section id="ov" aria-live="polite"><h2 id="t">Cismi yakala</h2><p id="m">Kısa bir mola: günde 20 dakika. Ok tuşlarıyla ya da parmağını sürükleyerek üçgeni yönet; alana girince çizgi kendiliğinden başlar. Çizgi taranmış alana ya da kenara varınca iki alandan küçük olanı taranır. Cisim küçük alanda kaldıysa yakalanır. Boş alan %5’in altına inerse de kazanırsın. Çizgi bitmeden cisim ona çarparsa aynı levele yeniden başlarsın.</p><div class="btns"><button id="go">Başla</button><button id="re">1. levelden başla</button><button id="don2">Mind My English’e dön</button></div></section></main>
+<section id="ov" aria-live="polite"><h2 id="t">Cismi yakala</h2><p id="m">Her seferinde 5, günde toplam 20 dakika. Ok tuşlarıyla ya da parmağını sürükleyerek üçgeni yönet; alana girince çizgi kendiliğinden başlar. Çizgi taranmış alana ya da kenara varınca iki alandan küçük olanı taranır. Cisim küçük alanda kaldıysa yakalanır. Boş alan %5’in altına inerse de kazanırsın. Çizgi bitmeden cisim ona çarparsa aynı levele yeniden başlarsın.</p><div class="btns"><button id="go">Başla</button><button id="re">1. levelden başla</button><button id="don2">Mind My English’e dön</button></div></section></main>
 <div id="foot"><span>Yön: ok tuşları ya da parmakla sürükle. Geri dönersen çizgi silinir.</span></div>
 <script>
-// Günlük süre: en fazla 20 dakika. Yalnızca oynarken işler, gece yarısı (Türkiye saati) sıfırlanır.
-const nefes={SINIR:20*60,K:'nefes.gun',mem:null,
+// Süre: bir seferde en fazla 5 dakika, günde toplam 20 dakika, iki oyun arasında en az 30 dakika.
+// Yalnızca oynarken işler. d: gün (Türkiye), s: bugünkü saniye, o: bu oyundaki saniye, t: son oynama anı.
+// Aynı kurallar ../js/app.js içinde de var (Nefes Al düğmesi); değişirse ikisini birlikte değiştir.
+const nefes={GUN:20*60,TUR:5*60,ARA:30*60*1000,K:'nefes.gun',mem:null,
  gun:()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Istanbul'}).format(new Date()),
- oku(){let v=this.mem;try{v=JSON.parse(localStorage.getItem(this.K))||v}catch(e){}return v&&v.d===this.gun()?Math.max(0,+v.s||0):0},
- ekle(s){this.mem={d:this.gun(),s:this.oku()+s};try{localStorage.setItem(this.K,JSON.stringify(this.mem))}catch(e){}},
- kalan(){return Math.max(0,this.SINIR-this.oku())},
+ oku(){let v=this.mem;try{v=JSON.parse(localStorage.getItem(this.K))||v}catch(e){}v=v||{};const g=this.gun(),n=Date.now(),t=+v.t||0,ayni=t<=n+60000&&n-t<this.ARA;
+  return{d:g,s:v.d===g?Math.max(0,+v.s||0):0,o:ayni?Math.max(0,+v.o||0):0,t}},
+ ekle(x){const v=this.oku();v.s+=x;v.o+=x;v.t=Date.now();this.mem=v;try{localStorage.setItem(this.K,JSON.stringify(v))}catch(e){}},
+ gunKalan(){return Math.max(0,this.GUN-this.oku().s)},
+ kalan(){const v=this.oku();return Math.max(0,Math.min(this.GUN-v.s,this.TUR-v.o))},
+ saat(){return new Date(this.oku().t+this.ARA).toLocaleTimeString('tr',{hour:'2-digit',minute:'2-digit'})},
  don(){location.href='../#/menu'}};
 </script>
 <script>
@@ -93,7 +98,8 @@ function setup(n){lvl=n;S=SH[(n-1)%SH.length][1].map(a=>a.slice());F=S;S0=area(S
 function hud(){const p=Math.floor(100*(1-(F?area(F):0)/S0));$('lv').textContent='Level '+lvl;$('pc').textContent='%'+p+' tarandı';$('fill').style.width=p+'%';$('left').textContent=balls.length+caught.length>1?caught.length+'/'+(balls.length+caught.length)+' cisim':''}
 function show(t,m,b,r){$('t').textContent=t;$('m').textContent=m;$('go').textContent=b;$('re').hidden=!r;$('ov').hidden=false;$('don2').hidden=false;$('go').focus({preventScroll:true})}
 function play(){if(nefes.kalan()<=0)return limit();$('ov').hidden=true;$('go').blur();state='play';clear();$('pau').textContent='Duraklat'}
-function limit(){state='limit';clear();line=null;st=null;show('Bugünlük bu kadar','20 dakikalık molan doldu. Level '+best+' seni bekliyor, yarın yine gel!','Mind My English’e dön',false);$('don2').hidden=true}
+function limit(){state='limit';clear();line=null;st=null;const w=nefes.gunKalan()>0;show(w?'5 dakikalık molan bitti':'Bugünlük bu kadar',w?'Sonraki oyun saat '+nefes.saat()+' gibi açılır. Bugün '+Math.ceil(nefes.gunKalan()/60)+' dakikan daha var.':'Bugünkü 20 dakikan doldu. Level '+best+' seni bekliyor, yarın yine gel!','Mind My English’e dön',false);$('don2').hidden=true}
+function hazir(){state='menu';show('Molan hazır','Level '+lvl+' seni bekliyor.','Oyna',lvl>1)}
 function pause(){if(state!=='play')return;state='pause';show('Duraklatıldı','Level '+lvl+': '+SH[(lvl-1)%SH.length][0],'Devam et',lvl>1)}
 function lose(b){state='lose';tries++;shake=calm?0:.35;beep(260,.45,'sawtooth',50,.14);for(let i=0;i<26;i++){const q=Math.random()*7,v=60+Math.random()*260;bits.push({x:b.x,y:b.y,vx:v*Math.cos(q),vy:v*Math.sin(q),l:1})}
  setTimeout(()=>{if(state==='lose')show('Kaybettin','Cisim, çizgi tamamlanmadan ona çarptı. Level '+lvl+' yeniden başlayacak.','Tekrar dene',lvl>1)},650)}
@@ -162,16 +168,17 @@ function tick(dt){for(const f of flash)f.l-=dt*2.5;flash=flash.filter(f=>f.l>0);
  for(let i=0;i<n&&state==='play';i++){const d=keys.length?D[keys[keys.length-1]]:dd;if(d)step(d[0],d[1],PV*h);if(state!=='play')break;for(const b of balls)if(move(b,h)){lose(b);break}}}
 let last=0;function loop(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;tick(dt);draw(t);requestAnimationFrame(loop)}
 setup(best);if(best>1)$('go').textContent='Level '+best+' ile devam et';$('re').hidden=best<2;$('go').focus({preventScroll:true});
+$('don2').onclick=()=>nefes.don();
 if(nefes.kalan()<=0)limit();
-window.oyun={limit,get s(){return{state,lvl,F,S,balls,caught,P,line,area:area(F),S0}},setup,play,tick,step,keys:k=>keys=k,ball:(i,o)=>Object.assign(balls[i],o)};
+window.oyun={limit,hazir,get s(){return{state,lvl,F,S,balls,caught,P,line,area:area(F),S0}},setup,play,tick,step,keys:k=>keys=k,ball:(i,o)=>Object.assign(balls[i],o)};
 requestAnimationFrame(loop);
 }
 
 {
-const el=document.getElementById('sure');let t0=performance.now(),uyar=false;
+const el=document.getElementById('sure');let t0=performance.now();
 const yaz=()=>{const k=Math.ceil(nefes.kalan());el.textContent=Math.floor(k/60)+':'+String(k%60).padStart(2,'0');el.classList.toggle('az',k<=60)};
 setInterval(()=>{const t=performance.now(),d=Math.min(2,(t-t0)/1000);t0=t;
- if(oyun.s.state==='play'&&!document.hidden){nefes.ekle(d);if(nefes.kalan()<=0)oyun.limit()}yaz()},500);yaz();
-for(const i of['don','don2'])document.getElementById(i).onclick=()=>nefes.don();
+ if(oyun.s.state==='play'&&!document.hidden){nefes.ekle(d);if(nefes.kalan()<=0)oyun.limit()}else if(oyun.s.state==='limit'&&nefes.kalan()>0)oyun.hazir();yaz()},500);yaz();
+document.getElementById('don').onclick=()=>nefes.don();
 }
 </script></body></html>
