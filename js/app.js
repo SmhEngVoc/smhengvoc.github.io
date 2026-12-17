@@ -1,6 +1,6 @@
 // Uygulamanın giriş noktası: yönlendirme (router) ve ana menü
 import { sb, authState, onAuth, getProfile } from './sb.js';
-import { h, mount, brand, toast } from './ui.js';
+import { h, mount, brand, toast, trDay } from './ui.js';
 import { loginScreen, signupScreen, verifyScreen, forgotScreen, newPasswordScreen } from './auth.js';
 import { feedbackFab, showFab, setFeedbackContext } from './feedback.js';
 import { tagFab, setTagMember, loadLists, neverSet } from './lists.js';
@@ -114,6 +114,37 @@ async function isDisabled(session) {
   checkedFor = session.user.id;
   return false;
 }
+
+// ---------------------------------------------------------------- Nefes Al (mola oyunu)
+// Oyun nefes/ klasöründe ayrı sayfadır; kullanılan süreyi 'nefes.gun' anahtarına yazar. Günde en fazla 20 dakika.
+const NEFES_MAX = 20 * 60;
+function nefesLeft() {
+  try {
+    const v = JSON.parse(localStorage.getItem('nefes.gun'));
+    return v?.d === trDay() ? Math.max(0, NEFES_MAX - (Number(v.s) || 0)) : NEFES_MAX;
+  } catch { return NEFES_MAX; }
+}
+function nefesButton() {
+  const desc = h('p');
+  const draw = () => {
+    const left = nefesLeft();
+    desc.textContent = left <= 0 ? 'Bugünkü 20 dakikan doldu. Yarın yine bekleriz!'
+      : `Kısa bir mola ver: çizgi çek, kaçan cismi yakala. Bugün ${Math.ceil(left / 60)} dakikan var.`;
+    btn.classList.toggle('locked', left <= 0);
+  };
+  const btn = h('button', {
+    class: 'game wide', id: 'nefes-al', type: 'button',
+    onclick: () => {
+      if (nefesLeft() > 0) { location.href = 'nefes/'; return; }
+      draw(); toast('Bugünkü 20 dakikalık molan doldu. Yarın yine gel!');
+    },
+  }, h('div', { class: 'ico', 'aria-hidden': 'true' }, '🍃'), h('h3', {}, 'Nefes Al'), desc);
+  btn.addEventListener('nefes', draw);
+  draw();
+  return btn;
+}
+// Tarayıcının geri tuşuyla dönülünce kalan süre yenilensin
+window.addEventListener('pageshow', () => document.getElementById('nefes-al')?.dispatchEvent(new Event('nefes')));
 
 // ---------------------------------------------------------------- ana menü
 async function menuScreen() {
@@ -254,7 +285,7 @@ async function menuScreen() {
     me.isGuest && h('div', { class: 'guest-banner' },
       h('span', {}, 'Misafir olarak oynuyorsun. Üye olursan ilerlemen kaydedilir.'),
       h('button', { class: 'btn small', type: 'button', onclick: () => go('kayit') }, 'Üye ol')),
-    h('div', { class: 'games' }, games),
+    h('div', { class: 'games' }, games, nefesButton()),
     h('div', { class: 'menu-actions' },
       !me.isGuest && h('button', { class: 'btn secondary', type: 'button', onclick: () => go('ilerleme') }, '📈 İlerlemem'),
       !me.isGuest && h('button', { class: 'btn secondary', type: 'button', onclick: () => go('listelerim') }, '🏷️ Listelerim'),
