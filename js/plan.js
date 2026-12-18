@@ -3,7 +3,7 @@
 import { h, mount, toast, busy, message, trDay, planMarks } from './ui.js';
 import { go } from './app.js';
 import { sb, getProfile, trError } from './sb.js';
-import { gameTop, fetchAll, chips, section } from './game.js';
+import { gameTop, fetchAll, chips, section, setReview } from './game.js';
 import { loadLists, neverSet } from './lists.js';
 import { celebrate } from './points.js';
 
@@ -15,13 +15,11 @@ export const TEMPO = {
 const DOW = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
 const DOW_SHORT = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
 const DOW_ORDER = [1, 2, 3, 4, 5, 6, 0];
-// Pekiştirme oyunları sırayla döner: [oyun, yol, simge, ad]
+// Tekrar oyunları her gün sırayla değişir (listedeki her kelimeyi soran oyunlar; Dinle ve Yaz ile Çengel Bulmaca hariç)
 const REV = [
   ['hizli_test', 'hizli-test', '⚡', 'Hızlı Test'], ['bil_bitir', 'bil-bitir', '🃏', 'Bil Bitir'],
-  ['surpriz_test', 'surpriz-test', '🔀', 'Sürpriz Test'], ['zamana_karsi', 'zamana-karsi', '⏱️', 'Zamana Karşı'],
-  ['kayip_harfler', 'kayip-harfler', '🧩', 'Kayıp Harfler'], ['dinle_yaz', 'dinle-yaz', '🎧', 'Dinle ve Yaz'],
-  ['dogru_yanlis', 'dogru-yanlis', '✅', 'Doğru mu Yanlış mı?'], ['a_dan_z', 'a-dan-z', '🔤', 'A’dan Z’ye'],
-  ['bulmaca', 'bulmaca', '🧠', 'Çengel Bulmaca'],
+  ['surpriz_test', 'surpriz-test', '🔀', 'Sürpriz Test'], ['kayip_harfler', 'kayip-harfler', '🧩', 'Kayıp Harfler'],
+  ['dogru_yanlis', 'dogru-yanlis', '✅', 'Doğru mu Yanlış mı?'], ['kelime_testi', 'kelime-testi', '📝', 'Kelime Testi'],
 ];
 export const PRESET_KEY = 'mme.plan.preset';
 const FEED_MODE_KEY = 'mme.feed.mode';
@@ -48,23 +46,26 @@ const studyDaysIn = (days, makeup, from) => { let c = 0; for (let i = 0; i < day
 
 function readSeen() { try { return new Set(JSON.parse(localStorage.getItem(FEED_SEEN_KEY) || '[]')); } catch { return new Set(); } }
 
-// Kelimeler (id + grup), kullanıcının sorulan kelimeleri ve "Bir daha sorma" listesi
+// Kelimeler (id + grup), kullanıcının sorulan kelimeleri (ne zaman, kaç kez, kaç yanlış) ve listeler
 async function loadData(me) {
   const [words, catsR, stats, lists] = await Promise.all([
     fetchAll(() => sb.from('words').select('id, category_id').order('id')),
     sb.from('categories').select('id, name'),
-    fetchAll(() => sb.from('user_word_stats').select('word_id, first_asked_at').order('word_id')),
+    fetchAll(() => sb.from('user_word_stats').select('word_id, asked, correct, wrong, first_asked_at, last_asked_at').order('word_id')),
     loadLists(me, true).catch(() => null),
   ]);
   const never = neverSet(lists) || new Set();
+  const often = lists?.lists?.find((l) => l.kind === 'often')?.words || new Set();
   const stat = new Map(stats.map((s) => [s.word_id, new Date(s.first_asked_at).getTime()]));
+  const info = new Map(stats.map((s) => [s.word_id, { asked: s.asked, correct: s.correct, wrong: s.wrong, last: new Date(s.last_asked_at).getTime() }]));
   const byCat = new Map();
   for (const w of words) if (w.category_id != null) (byCat.get(w.category_id) || byCat.set(w.category_id, []).get(w.category_id)).push(w.id);
   const cats = (catsR.data || []).filter((c) => byCat.has(c.id)).sort(natural);
-  const left = (cat) => (byCat.get(cat) || []).filter((id) => !stat.has(id) && !never.has(id)).length;
+  const newIds = (cat) => (byCat.get(cat) || []).filter((id) => !stat.has(id) && !never.has(id));
+  const left = (cat) => newIds(cat).length;
   const hasOld = (cat) => (byCat.get(cat) || []).some((id) => stat.has(id) && !never.has(id));
   const avail = cats.reduce((n, c) => n + left(c.id), 0);
-  return { byCat, cats, stat, never, left, hasOld, avail };
+  return { byCat, cats, stat, info, never, often, newIds, left, hasOld, avail };
 }
 
 // Hedefe yetecek kadar grup: önce eldekiler, sonra sıradaki gruplar (yeni kelimesi olanlar)
@@ -94,60 +95,94 @@ function planCounts(plan, D) {
 }
 
 // ---------------------------------------------------------------- günün maddeleri
+const DAY = 86400000;
+const REVIEW_AFTER = 7; // bu kadar gündür sorulmayan kelime öne alınır
+// Günlük tekrar sayısı tempoya göre: Kolay tempoda yeni kelime başına daha çok tekrar
+const REVIEW_FACTOR = { kolay: 2, orta: 1.5, zor: 1 };
+export const reviewCount = (plan) => Math.min(50, Math.max(10, Math.round(plan.per_day * (REVIEW_FACTOR[plan.tempo] || 1.5))));
+
+// Tekrar listesi: bütün eski kelimeler arasından (grup fark etmez) en çok yanlış yapılanlar,
+// 7+ gündür sorulmayanlar ve "Daha sık sor" listesindekiler önce. Bugün zaten sorulanlar ve "Bir daha sorma" hariç.
+export function pickReviewIds(D, n, start) {
+  const now = Date.now();
+  const rows = [];
+  for (const [id, s] of D.info) {
+    if (D.never.has(id) || !s.asked || s.last >= start) continue;
+    const wrongRate = s.wrong / s.asked;
+    const days = (now - s.last) / DAY;
+    const score = wrongRate * 4 + Math.min(s.wrong, 6) * 0.4
+      + (days >= REVIEW_AFTER ? 2 + Math.min(days - REVIEW_AFTER, 60) / 20 : days / REVIEW_AFTER)
+      + (D.often.has(id) ? 1.5 : 0);
+    rows.push([id, score]);
+  }
+  rows.sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+  return rows.slice(0, n).map((r) => r[0]);
+}
+
+// Günün yeni kelimeleri: şimdiki grubun kalanları, yetmezse sıradaki gruplardan tamamlanır
+function pickNew(groups, D, need) {
+  const parts = [];
+  for (const g of groups) {
+    if (need <= 0) break;
+    const ids = D.newIds(g.id).slice(0, need);
+    if (!ids.length) continue;
+    parts.push({ cat: g.id, name: g.name, n: ids.length, ids });
+    need -= ids.length;
+  }
+  return parts;
+}
+
+function newItem(id, parts, label) {
+  const ids = parts.flatMap((p) => p.ids);
+  return { id, kind: 'new', n: ids.length, ids, cats: parts.map((p) => p.cat), game: 'kelime_testi', route: 'kelime-testi',
+    label: `📝 Kelime Testi: ${parts.map((p) => `${p.name} grubundan ${p.n}`).join(' + ')} yeni kelime${label || ''}` };
+}
+
 function buildItems(plan, D, today) {
   const makeup = dowOf(today) === plan.makeup_dow;
+  const start = dayStart(today);
   const prev = plan.days.filter((d) => d.day < today);
-  const groups = plan.groups.map((g) => ({ ...g, left: D.left(g.id) }));
-  const cur = groups.find((g) => g.left > 0);
-  const studyCount = prev.filter((d) => d.kind === 'study').length;
-  const anyOld = D.stat.size > 0;
-  // Pekiştirmede hangi grubun eski kelimeleri: önce şimdiki grup, yoksa planın son eski kelimeli grubu, yoksa hepsi
-  const oldCats = () => {
-    if (cur && D.hasOld(cur.id)) return [cur.id];
-    const g = [...groups].reverse().find((x) => D.hasOld(x.id));
-    return g ? [g.id] : [];
-  };
-  const catName = (ids) => (ids.length ? groups.find((g) => g.id === ids[0])?.name : null);
-  const rev = (id, k, cats, note) => {
+  const studyCount = prev.length; // tekrar oyunu her gün değişsin
+  const hadAkis = (cat) => prev.some((d) => d.items.some((i) => i.kind === 'akis' && i.cat === cat));
+  const akis = (p) => ({ id: `akis-${p.cat}`, kind: 'akis', cat: p.cat, manual: true, label: `📱 Kelime Akışı: ${p.name} grubuna göz at, bildiklerine 🚫 koy` });
+  const review = (id, n, k, note) => {
+    const ids = pickReviewIds(D, n, start);
+    if (!ids.length) return null;
     const [game, route, ico, name] = REV[k % REV.length];
-    return { id, kind: 'game', game, route, cats, age: 'eski', label: `${ico} ${name}: ${note}` };
+    return { id, kind: 'review', game, route, ids, n: ids.length, label: `${ico} ${name}: ${ids.length} eski kelimeyi tekrar et${note || ''}` };
   };
   const cumle = { id: 'cumle', kind: 'game', game: 'cumle', route: 'cumle', label: '✍️ Cümle Tamamlama: 1 oyun' };
   const items = [];
 
   if (!makeup) {
-    if (!cur) return items;
-    if (!prev.some((d) => d.items.some((i) => i.kind === 'akis' && i.cat === cur.id)))
-      items.push({ id: 'akis', kind: 'akis', cat: cur.id, manual: true, label: `📱 Kelime Akışı: ${cur.name} grubuna göz at, bildiklerine 🚫 koy` });
-    const n = Math.min(plan.per_day, cur.left);
-    items.push({ id: 'new', kind: 'new', cat: cur.id, n, game: 'kelime_testi', route: 'kelime-testi', label: `📝 Kelime Testi: ${cur.name} grubundan ${n} yeni kelime` });
-    if (anyOld) {
-      const oc = oldCats();
-      items.push(rev('rev', studyCount, oc, oc.length ? `${catName(oc)} grubunun eski kelimeleri` : 'eski kelimelerin'));
-    }
-    if (cur.left <= plan.per_day && D.hasOld(cur.id))
-      items.push(rev('rev2', studyCount + 4, [cur.id], `${cur.name} grubunun tamamı (grup bitiyor)`));
-    items.push(cumle);
+    const parts = pickNew(plan.groups, D, plan.per_day);
+    for (const p of parts) if (!hadAkis(p.cat)) items.push(akis(p));
+    if (parts.length) items.push(newItem('new', parts));
+    const r = review('rev', reviewCount(plan), studyCount, ' (en çok yanlış yaptıkların ve 1 haftadır sorulmayanlar önce)');
+    if (r) items.push(r);
+    if (items.length) items.push(cumle);
     return items;
   }
 
-  // Telafi günü: yeni grup yok; bu haftadan kalanlar + tekrar + deneme
+  // Telafi günü: yeni grup açılmaz; bu haftadan kalanlar, yetişemediğin yeni kelimeler, geniş tekrar, deneme
   const week = prev.filter((d) => d.kind === 'study' && d.day >= addDays(today, -6));
   const seen = new Set(['cumle']);
   let missedNew = 0;
   for (const d of week) for (const it of d.items) {
     if (d.done[it.id] || it.optional) continue;
     if (it.kind === 'new') { missedNew += it.n; continue; }
-    const key = it.kind === 'game' ? it.game : it.kind;
+    if (it.kind === 'review' || it.kind === 'game') continue; // tekrar bugün yeniden seçilir
+    const key = it.kind + (it.cat || '');
     if (seen.has(key)) continue;
     seen.add(key);
-    items.push({ ...it, id: ('m-' + key).slice(0, 40), label: it.label + ' · bu haftadan kalan' });
+    items.push({ ...it, id: ('m-' + it.id).slice(0, 40), label: it.label + ' · bu haftadan kalan' });
   }
-  if (missedNew && cur) {
-    const n = Math.min(missedNew, cur.left);
-    items.push({ id: 'm-new', kind: 'new', cat: cur.id, n, game: 'kelime_testi', route: 'kelime-testi', label: `📝 Kelime Testi: bu hafta yetişemediğin ${n} yeni kelime (${cur.name})` });
+  if (missedNew) {
+    const parts = pickNew(plan.groups, D, missedNew);
+    if (parts.length) items.push(newItem('m-new', parts, ' · bu haftadan kalan'));
   }
-  if (anyOld) items.push({ id: 'tekrar', kind: 'tekrar', route: 'gunun-tekrari', label: '📅 Günün Tekrarı: unutmak üzere olduğun kelimeler' });
+  const r = review('rev', Math.min(80, reviewCount(plan) * 2), studyCount, ' (haftalık geniş tekrar)');
+  if (r) items.push(r);
   items.push(cumle);
   items.push({ id: 'deneme', kind: 'deneme', route: 'denemeler', optional: true, label: '📄 Haftalık deneme: bir deneme çöz, 🎯 analizine bak' });
   items.push({ id: 'oda', kind: 'oda', route: 'oda', optional: true, manual: true, label: '👥 Arkadaşlarınla Birlikte Oyna' });
@@ -170,12 +205,23 @@ async function detect(day, D, today) {
   const seen = readSeen();
   const prog = {};
   const ok = new Set();
+  const askedToday = (id) => (D.info.get(id)?.last || 0) >= start;
   for (const it of day.items) {
     const ids = D.byCat.get(it.cat) || [];
-    if (it.kind === 'new') {
+    if (it.kind === 'new' && it.ids) {
+      // Seçilen kelimelerin hepsi soruldu (ya da "Bir daha sorma" yapıldı)
+      const n = it.ids.filter((id) => D.stat.has(id) || D.never.has(id)).length;
+      prog[it.id] = `${n} / ${it.n}`;
+      if (n >= it.n) ok.add(it.id);
+    } else if (it.kind === 'new') { // eski biçim (tek grup)
       const n = ids.filter((id) => (D.stat.get(id) || 0) >= start).length;
       prog[it.id] = `${Math.min(n, it.n)} / ${it.n}`;
       if (n >= it.n || D.left(it.cat) === 0) ok.add(it.id);
+    } else if (it.kind === 'review') {
+      const need = Math.ceil(it.n * 0.8);
+      const n = it.ids.filter(askedToday).length;
+      prog[it.id] = `${Math.min(n, need)} / ${need}`;
+      if (n >= need) ok.add(it.id);
     } else if (it.kind === 'akis') {
       const base = ids.filter((id) => !D.stat.has(id) || D.stat.get(id) >= start);
       const need = Math.max(1, Math.ceil(base.length * 0.8));
@@ -211,6 +257,20 @@ async function checkRewards(plan, D) {
   return false;
 }
 
+// Plan grupları hedefe yetmiyorsa ("Bir daha sorma" ile azaldıysa) sıradaki gruplar eklenir
+async function extendGroups(plan, D) {
+  const c = planCounts(plan, D);
+  const need = plan.target_words - c.learned - c.known;
+  const have = plan.groups.reduce((n, g) => n + D.left(g.id), 0);
+  if (need <= have) return plan;
+  const pg = pickGroups(D, need, plan.groups);
+  if (pg.groups.length === plan.groups.length) return plan;
+  const keys = ['minutes', 'tempo', 'goal_type', 'goal', 'per_day', 'target_words', 'makeup_dow'];
+  const p = Object.fromEntries(keys.map((k) => [k, plan[k]]));
+  p.groups = pg.groups.map(({ id, name, n }) => ({ id, name, n }));
+  try { return await rpc('plan_save', { p }); } catch { return plan; }
+}
+
 // Plan + bugünün satırı (yoksa açılır) + otomatik tikler
 async function loadToday(me) {
   let plan = await rpc('plan_get');
@@ -219,6 +279,7 @@ async function loadToday(me) {
   const today = plan.today || trDay();
   if (await checkRewards(plan, D)) return { plan: await rpc('plan_get'), D };
   if (!plan.days.some((d) => d.day === today)) {
+    plan = await extendGroups(plan, D);
     plan = await rpc('plan_open_day', { p_items: buildItems(plan, D, today) });
   }
   let day = plan.days.find((d) => d.day === today);
@@ -238,6 +299,12 @@ function openItem(it) {
   if (it.kind === 'akis') {
     try { localStorage.setItem(FEED_MODE_KEY, JSON.stringify({ mode: 'yeni', cats: [it.cat] })); } catch {}
     return go('akis');
+  }
+  // Seçilmiş kelimelerle açılır (yeni kelimeler ya da tekrar listesi); ayarlarda kelime sayısı listeye eşitlenir
+  if (it.ids?.length) {
+    setReview(it.ids, { label: it.kind === 'new' ? '📋 Planın yeni kelimeleri' : '📋 Planın tekrar listesi', back: 'plan', plan: true });
+    try { sessionStorage.setItem(PRESET_KEY, JSON.stringify({ game: it.game, cats: [], age: 'hepsi', count: it.ids.length })); } catch {}
+    return go(it.route);
   }
   if (it.kind === 'new' || (it.kind === 'game' && it.game !== 'cumle')) {
     try {
@@ -409,7 +476,7 @@ function showPlan(me, st) {
     todayBox,
     h('h3', { class: 'howto-h' }, '🗓️ Bu hafta'),
     week,
-    h('p', { class: 'muted small' }, 'Maddeler oynadıkça kendiliğinden işaretlenir; hepsini yapmak zorunda değilsin. Hiç çalışmadığın gün planı bir gün uzatır; yarım kalanlar telafi gününe aktarılır. Günün bütün zorunlu maddeleri bitince +15 ⭐, bir grup bitince +30 ⭐, plan bitince +100 ⭐.'),
+    h('p', { class: 'muted small' }, 'Yeni kelimeler sırayla gruplardan gelir; grup biterse günün eksiği sıradaki gruptan tamamlanır. Tekrar listesi bütün eski kelimelerinden seçilir: en çok yanlış yaptıkların ve 1 haftadır sorulmayanlar önce. Maddeler oynadıkça kendiliğinden işaretlenir; hepsini yapmak zorunda değilsin. Hiç çalışmadığın gün planı bir gün uzatır; yarım kalanlar telafi gününe aktarılır. Günün bütün zorunlu maddeleri bitince +15 ⭐, bir grup bitince +30 ⭐, plan bitince +100 ⭐.'),
     h('h3', { class: 'howto-h' }, '📂 Gruplar'),
     groups,
     h('div', { class: 'menu-actions' },
